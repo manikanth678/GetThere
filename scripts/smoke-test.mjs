@@ -1,0 +1,427 @@
+#!/usr/bin/env node
+// End-to-end smoke test for GetThere Phase 1.
+//
+//   node scripts/smoke-test.mjs            # gameplay, quest, persistence, controls, UI, save transfer
+//   node scripts/smoke-test.mjs --fps 15   # additionally benchmark rAF frame rate on High and Low
+//
+// It serves the production build (`dist/`) with `vite preview`, drives a headless Chromium through
+// the in-game debug bridge (window.__getthere — the same runtime + store actions the UI calls) and
+// checks the acceptance criteria. Exit code 0 = every check passed.
+//
+// Environment overrides: CHROME_PATH (Chromium/Chrome binary), PORT (preview port, default 4179).
+// Headless machines without a GPU need SwiftShader flags, which are added automatically.
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(path.join(ROOT, 'package.json'));
+const { chromium } = require('playwright-core');
+
+const PORT = Number(process.env.PORT || 4179);
+const URL = `http://localhost:${PORT}/`;
+const FPS_INDEX = process.argv.indexOf('--fps');
+const FPS_SECONDS = FPS_INDEX >= 0 ? Number(process.argv[FPS_INDEX + 1] || 12) : 0;
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    path.join(os.homedir(), '.cache/ms-playwright/chromium-1140/chrome-linux/chrome'),
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean);
+  for (const c of candidates) if (fs.existsSync(c)) return c;
+  try {
+    const p = chromium.executablePath();
+    if (p && fs.existsSync(p)) return p;
+  } catch {
+    /* playwright browser not downloaded */
+  }
+  throw new Error('No Chromium binary found. Set CHROME_PATH to a Chrome/Chromium executable.');
+}
+
+let passed = 0;
+const failures = [];
+function check(name, cond, detail = '') {
+  if (cond) {
+    passed++;
+    console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`);
+  } else {
+    failures.push(name + (detail ? ' — ' + detail : ''));
+    console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
+  }
+}
+
+if (!fs.existsSync(path.join(ROOT, 'dist/index.html'))) {
+  console.log('dist/ missing — running production build first…');
+  const b = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+  if (b.status !== 0) process.exit(1);
+}
+
+// Spawn vite directly (not via npx) so killing the child reliably frees the port.
+const viteBin = path.join(ROOT, 'node_modules/vite/bin/vite.js');
+const server = spawn(process.execPath, [viteBin, 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('preview server did not start')), 20000);
+  server.stdout.on('data', (d) => {
+    if (d.toString().includes(String(PORT))) {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+  server.stderr.on('data', (d) => process.stderr.write(d));
+});
+
+let browser;
+let exitCode = 0;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'getthere-smoke-'));
+
+try {
+  browser = await chromium.launch({
+    executablePath: findChrome(),
+    headless: true,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage', '--no-sandbox'],
+  });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, acceptDownloads: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
+  });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const state = () => ev(() => window.__getthere.getState());
+  const waitReady = () => page.waitForFunction(() => window.__getthere && window.__getthere.isReady(), null, { timeout: 240000 });
+  const waitScreen = (name) => page.waitForFunction((n) => window.__getthere && window.__getthere.getState().screen === n, name, { timeout: 60000 });
+  async function waitFrames(n) {
+    const f0 = await ev(() => window.__getthere.getState().frame);
+    await page.waitForFunction(([f, k]) => window.__getthere.getState().frame >= f + k, [f0, n], { timeout: 180000, polling: 300 });
+  }
+  /** Teleport, let physics settle, return the prompt the player would see. */
+  async function goTo(x, z, yaw = Math.PI, settle = 0.3) {
+    await ev(([px, pz, py, s]) => {
+      const d = window.__getthere;
+      d.stop();
+      d.teleport(px, pz, py);
+      d.simulate(s);
+    }, [x, z, yaw, settle]);
+    return ev(() => window.__getthere.getState().prompt);
+  }
+
+  // ------------------------------------------------------------------ boot & title
+  console.log('\n[1] Boot & title screen');
+  const t0 = Date.now();
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await waitReady();
+  console.log(`  world ready in ${((Date.now() - t0) / 1000).toFixed(1)} s (software WebGL, no GPU)`);
+  let s = await state();
+  check('boots to title screen', s.screen === 'title', `screen=${s.screen}`);
+  check('title screen rendered', await page.isVisible('[data-testid="title-screen"]'));
+  check('fresh profile offers Begin New Journey', await page.isVisible('[data-testid="btn-start"]'));
+  const webgl = await ev(() => {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return null;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'webgl2';
+  });
+  console.log(`  WebGL renderer: ${webgl}`);
+
+  // ------------------------------------------------------------------ optional FPS benchmark
+  if (FPS_SECONDS > 0) {
+    console.log(`\n[FPS] Measuring rAF frame rate (${FPS_SECONDS}s per quality preset, title view)`);
+    for (const q of ['high', 'low']) {
+      await ev((qq) => window.__getthere.setQuality(qq), q);
+      await waitFrames(2);
+      const res = await ev(async (secs) => {
+        const st = window.__getthere.getState();
+        const f0 = st.frame;
+        const t = performance.now();
+        await new Promise((r) => setTimeout(r, secs * 1000));
+        const st2 = window.__getthere.getState();
+        const dt = (performance.now() - t) / 1000;
+        return { frames: st2.frame - f0, seconds: dt, fps: (st2.frame - f0) / dt, render: st2.render };
+      }, FPS_SECONDS);
+      console.log(`  ${q.toUpperCase().padEnd(4)} ${res.fps.toFixed(2)} fps over ${res.frames} frames in ${res.seconds.toFixed(1)} s — draw calls ${res.render.calls}, triangles ${res.render.triangles}, geometries ${res.render.geometries}, textures ${res.render.textures}, programs ${res.render.programs}`);
+    }
+    await ev(() => window.__getthere.setQuality('high'));
+  }
+
+  // ------------------------------------------------------------------ new journey + opening
+  console.log('\n[2] New journey & opening cinematic');
+  await page.click('[data-testid="btn-start"]');
+  await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 15000 });
+  check('opening cinematic appears after Begin New Journey', true);
+  check('opening shows first title card', (await page.textContent('[data-testid="opening-title"]'))?.length > 2);
+  await page.keyboard.press('Space');
+  await waitScreen('playing');
+  await waitFrames(1);
+  s = await state();
+  check('Space skips opening into gameplay', s.screen === 'playing');
+  check('HUD visible in gameplay', await page.isVisible('[data-testid="hud"]'));
+  check('intro flag recorded', s.flags.introSeen === true);
+  check('new journey starts at level 1 with 0 XP', s.character.level === 1 && s.character.xp === 0, `level=${s.character.level} xp=${s.character.xp}`);
+  check('available quest tracked', s.quest?.status === 'available');
+  check('autosave wrote a save after opening', (await ev(() => window.__getthere.getPersisted()))?.character?.level === 1);
+
+  // ------------------------------------------------------------------ controls & physics
+  console.log('\n[3] Movement, sprint, jump (deterministic 60 Hz stepping)');
+  await ev(() => {
+    const d = window.__getthere;
+    d.stop();
+    d.teleport(-2.06, 27.4, Math.PI);
+    d.setOrbit(Math.PI, 0.18);
+    d.simulate(0.4);
+  });
+  let a = (await state()).player;
+  await ev(() => {
+    const d = window.__getthere;
+    d.setInput({ fwd: true });
+    d.simulate(1.5);
+    d.setInput({ fwd: false });
+  });
+  let b = (await state()).player;
+  const walkDist = Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2]);
+  check('W walks the character forward', walkDist > 3.0, `${walkDist.toFixed(2)} m in 1.5 s`);
+  check('walking toward the chapel reduces z', b.pos[2] < a.pos[2] - 2.5);
+  check('feet stay on the terrain (grounded)', b.grounded === true);
+  await ev(() => window.__getthere.simulate(0.3));
+  a = (await state()).player;
+  await ev(() => {
+    const d = window.__getthere;
+    d.setInput({ fwd: true, sprint: true });
+    d.simulate(1.5);
+    d.setInput({ fwd: false, sprint: false });
+  });
+  b = (await state()).player;
+  const runDist = Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2]);
+  check('Shift sprint is faster than walking', runDist > walkDist * 1.25, `${runDist.toFixed(2)} m vs ${walkDist.toFixed(2)} m`);
+  check('sprinting drains stamina', b.stamina < 99, `stamina=${b.stamina.toFixed(1)}`);
+  await ev(() => window.__getthere.simulate(0.35));
+  a = (await state()).player;
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressJump();
+    d.simulate(0.2);
+  });
+  b = (await state()).player;
+  check('Space jumps (leaves the ground)', b.grounded === false && b.pos[1] > a.pos[1] + 0.15, `Δy=${(b.pos[1] - a.pos[1]).toFixed(2)} m`);
+  await ev(() => window.__getthere.simulate(1.3));
+  b = (await state()).player;
+  check('lands back on the terrain', b.grounded === true && Math.abs(b.pos[1] - a.pos[1]) < 0.35, `Δy=${(b.pos[1] - a.pos[1]).toFixed(2)} m`);
+  check('footstep counter advances while moving', b.stepCount > 0, `steps=${b.stepCount}`);
+
+  // walk through the chapel doorway using physics (no teleport inside)
+  await ev(() => {
+    const d = window.__getthere;
+    d.stop();
+    d.teleport(0, -3.6, Math.PI);
+    d.setOrbit(Math.PI, 0.2);
+    d.simulate(0.3);
+    d.setInput({ fwd: true });
+    d.simulate(3.0);
+    d.setInput({ fwd: false });
+    d.simulate(0.2);
+  });
+  b = (await state()).player;
+  check('character walks through the chapel doorway without clipping', b.pos[2] < -10.5 && b.inChapel === true && b.grounded === true, `pos=(${b.pos[0].toFixed(2)}, ${b.pos[1].toFixed(2)}, ${b.pos[2].toFixed(2)}) inChapel=${b.inChapel}`);
+  check('entering the chapel is recorded in flags', (await state()).flags.visitedChapel === true);
+
+  // ------------------------------------------------------------------ quest flow through real UI
+  console.log('\n[4] Quest "The First Ember" — accept, kindle, confirm, no double reward');
+  let prompt = await goTo(0.2, -31.2, Math.PI);
+  check('shrine prompt appears near the Shrine of First Light', prompt?.kind === 'shrine', JSON.stringify(prompt));
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 10000 });
+  check('E opens the shrine dialog', true);
+  await page.click('[data-testid="btn-accept-quest"]');
+  await page.waitForSelector('[data-testid="btn-accept-quest"]', { state: 'detached', timeout: 10000 });
+  s = await state();
+  check('quest accepted', s.quest.status === 'active');
+  await ev(() => {
+    const d = window.__getthere;
+    d.closeDialog();
+    d.simulate(0.15);
+  });
+  check('"enter the chapel" objective satisfied while standing in the chapel', (await state()).quest.objectives.enter === true);
+
+  // negative check: confirming before the braziers are lit must not grant XP
+  prompt = await goTo(0.2, -31.2, Math.PI);
+  check('confirm prompt shows before braziers are lit', prompt?.kind === 'shrine');
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 10000 });
+  await page.click('[data-testid="btn-confirm-quest"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
+  const prematureReason = (await page.textContent('[data-testid="rejected-reason"]'))?.trim();
+  const pre = await state();
+  check('shrine refuses premature confirmation', !!prematureReason && pre.quest.status === 'active', prematureReason);
+  check('no XP granted before completion', pre.character.xp === 0 && pre.character.level === 1);
+  await page.click('[data-testid="btn-close-rejected"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { state: 'detached', timeout: 10000 });
+  await ev(() => window.__getthere.simulate(0.1));
+
+  for (const [id, x, z, label] of [
+    ['west', -2.3, -11.6, 'Western Nave Brazier'],
+    ['east', 2.3, -11.6, 'Eastern Nave Brazier'],
+    ['court', -4.8, -1.0, 'Courtyard Brazier'],
+  ]) {
+    prompt = await goTo(x, z, Math.PI, 0.35);
+    check(`brazier "${id}" prompt offers to kindle (${label})`, prompt?.kind === 'brazier' && prompt?.id === id, JSON.stringify(prompt));
+    await ev(() => {
+      const d = window.__getthere;
+      d.pressInteract();
+      d.simulate(0.1);
+    });
+    s = await state();
+    check(`brazier "${id}" objective complete`, s.quest.objectives[`brazier-${id}`] === true);
+  }
+  check('no XP yet after kindling all three braziers', (await state()).character.xp === 0, 'reward is only granted at shrine confirmation');
+
+  prompt = await goTo(0.2, -31.2, Math.PI);
+  check('shrine now asks to confirm the deed', prompt?.kind === 'shrine' && /confirm/i.test(prompt.label), prompt?.label);
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="btn-confirm-quest"]', { timeout: 10000 });
+  check('confirm button enabled once objectives are done', !(await page.isDisabled('[data-testid="btn-confirm-quest"]')));
+  await page.click('[data-testid="btn-confirm-quest"]');
+  await page.waitForSelector('[data-testid="reward-panel"]', { timeout: 10000 });
+  s = await state();
+  check('quest completed and reward granted', s.quest.status === 'completed' && s.quest.rewardGranted === true);
+  check('+500 XP applied once (overflow XP 150 → level 3)', s.character.level === 3 && s.character.xp === 150, `level=${s.character.level} xp=${s.character.xp}`);
+  check('attribute reward applied (Strength 12 → 13)', s.character.attributes.strength === 13, `str=${s.character.attributes.strength}`);
+  check('reward ring & amulet granted', s.inventory['ember-sigil']?.owned === true && s.inventory['ember-of-aetherion']?.owned === true);
+  check('title "Warden of the First Light" granted', s.inventory['title-warden']?.owned === true);
+  const unlocked = Object.entries(s.achievements).filter(([, v]) => !!v).map(([k]) => k).sort();
+  check('achievements unlocked (Awakened, Threshold, Flames, The First Ember, Ascendant)', ['awakened', 'chapel', 'flames', 'first-ember', 'ascendant'].every((k) => unlocked.includes(k)), unlocked.join(', '));
+  await page.click('[data-testid="btn-close-reward"]');
+  await page.waitForSelector('[data-testid="reward-panel"]', { state: 'detached', timeout: 10000 });
+  await ev(() => window.__getthere.simulate(0.1));
+
+  // repeat confirmation must be refused and must not award anything again
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="btn-repeat-confirm"]', { timeout: 10000 });
+  await page.click('[data-testid="btn-repeat-confirm"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
+  const reason = (await page.textContent('[data-testid="rejected-reason"]'))?.trim();
+  s = await state();
+  check('repeat confirmation is rejected with a reason', !!reason && reason.length > 10, reason);
+  check('rejected confirmation grants no extra XP', s.character.level === 3 && s.character.xp === 150, `level=${s.character.level} xp=${s.character.xp}`);
+  const direct = await ev(() => window.__getthere.confirm());
+  check('store-level guard also blocks a second reward', direct?.ok === false, JSON.stringify(direct));
+  await page.click('[data-testid="btn-close-rejected"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { state: 'detached', timeout: 10000 });
+
+  // ------------------------------------------------------------------ pause menu & settings
+  console.log('\n[5] Pause menu, tabs, quality presets');
+  await ev(() => window.__getthere.openPause());
+  check('Escape-equivalent opens the pause menu', (await state()).paused === true);
+  const tabExpect = { character: 'Wanderer', journal: 'The First Ember', inventory: 'Inventory', skills: 'Calling', map: 'Map', achievements: 'Achievements', settings: 'Settings', save: 'Save & Exit' };
+  for (const [tab, heading] of Object.entries(tabExpect)) {
+    await page.click(`[data-testid="pause-tab-${tab}"]`);
+    await page.waitForTimeout(120);
+    const txt = await page.textContent('[data-testid="pause-menu"]');
+    check(`pause tab "${tab}" renders`, txt.includes(heading));
+  }
+  await page.click('[data-testid="pause-tab-settings"]');
+  await page.waitForSelector('[data-testid="quality-low"]', { timeout: 10000 });
+  await page.click('[data-testid="quality-low"]');
+  await page.waitForTimeout(200);
+  check('Low quality preset applies', (await state()).settings.quality === 'low');
+  await page.click('[data-testid="quality-high"]');
+  await page.waitForTimeout(200);
+  check('High quality preset applies', (await state()).settings.quality === 'high');
+  await ev(() => window.__getthere.closePause());
+  check('pause closes back to gameplay', (await state()).paused === false);
+
+  // ------------------------------------------------------------------ save transfer (export / import)
+  console.log('\n[6] Save export / import');
+  await ev(() => window.__getthere.openPause('save'));
+  await page.waitForSelector('[data-testid="btn-export"]', { timeout: 10000 });
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('[data-testid="btn-export"]')]);
+  const exportPath = path.join(tmpDir, 'getthere-export.json');
+  await download.saveAs(exportPath);
+  const exported = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+  check('export produces a JSON save with completed quest', exported?.data?.quests?.['first-ember']?.status === 'completed' || exported?.quests?.['first-ember']?.status === 'completed', `suggested name: ${download.suggestedFilename()}`);
+  const badPath = path.join(tmpDir, 'bad.json');
+  fs.writeFileSync(badPath, '{"totally":"wrong"}');
+  await page.setInputFiles('[data-testid="import-file"]', badPath);
+  await page.waitForSelector('[data-testid="save-msg"]', { timeout: 10000 });
+  const badMsg = await page.textContent('[data-testid="save-msg"]');
+  check('corrupted import is rejected safely', /reject/i.test(badMsg), badMsg.trim());
+  await page.setInputFiles('[data-testid="import-file"]', exportPath);
+  await page.waitForFunction(() => /imported/i.test(document.querySelector('[data-testid="save-msg"]')?.textContent || ''), null, { timeout: 10000 });
+  check('valid export re-imports cleanly', true);
+  await ev(() => window.__getthere.closePause());
+  await ev(() => window.__getthere.save('manual'));
+  await page.waitForTimeout(400);
+
+  // ------------------------------------------------------------------ reload & persistence
+  console.log('\n[7] Reload & persistence');
+  const before = await state();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitReady();
+  s = await state();
+  check('after reload the title offers Continue', await page.isVisible('[data-testid="btn-continue"]'));
+  check('reloaded state is hydrated from storage', s.quest.status === 'completed' && s.character.level === 3 && s.character.xp === 150, `quest=${s.quest.status} level=${s.character.level} xp=${s.character.xp}`);
+  await page.click('[data-testid="btn-continue"]');
+  await waitScreen('playing');
+  await waitFrames(1);
+  s = await state();
+  check('Continue resumes gameplay', s.screen === 'playing');
+  check('progress survives reload (quest, reward, level, XP)', s.quest.status === 'completed' && s.quest.rewardGranted === true && s.character.level === 3 && s.character.xp === 150);
+  check('inventory & achievements survive reload', s.inventory['ember-sigil']?.owned === true && s.inventory['title-warden']?.owned === true && !!s.achievements['first-ember']);
+  check('strength reward survives reload', s.character.attributes.strength === 13);
+  check('player respawns at the pilgrim path spawn', Math.hypot(s.player.pos[0] - before.player.pos[0], s.player.pos[2] - before.player.pos[2]) < 400 && s.player.grounded === true, `pos=(${s.player.pos.map((n) => n.toFixed(1)).join(', ')})`);
+  // repeat confirm after reload is still refused
+  prompt = await goTo(0.2, -31.2, Math.PI);
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="btn-repeat-confirm"]', { timeout: 10000 });
+  await page.click('[data-testid="btn-repeat-confirm"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
+  s = await state();
+  check('after reload, repeat confirmation still grants no XP', s.character.level === 3 && s.character.xp === 150);
+  await page.click('[data-testid="btn-close-rejected"]');
+
+  // ------------------------------------------------------------------ console errors
+  console.log('\n[8] Runtime errors');
+  check('no uncaught page errors or console errors during the session', errors.length === 0, errors.slice(0, 5).join(' | '));
+
+  console.log(`\nSMOKE TEST ${failures.length === 0 ? 'PASSED' : 'FAILED'}: ${passed} checks passed, ${failures.length} failed`);
+  if (failures.length) {
+    for (const f of failures) console.log('  - ' + f);
+    exitCode = 1;
+  }
+} catch (err) {
+  console.error('\nSMOKE TEST ERROR:', err);
+  exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  server.kill('SIGTERM');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+process.exit(exitCode);

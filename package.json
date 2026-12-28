@@ -1,0 +1,47 @@
+{
+  "name": "getthere",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "GetThere — a browser-native dark fantasy third-person RPG. Awakening District vertical slice.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "assets:fetch": "node scripts/fetch-assets.mjs",
+    "assets:optimize": "node scripts/optimize-assets.mjs",
+    "capture": "node scripts/capture.mjs",
+    "test:smoke": "node scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.2.3",
+    "@react-three/rapier": "2.2.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "dexie": "^4.4.7",
+    "gsap": "^3.15.1",
+    "n8ao": "2.1.2",
+    "postprocessing": "6.39.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "simplex-noise": "^4.0.3",
+    "tailwindcss": "^4.3.5",
+    "three": "0.180.0",
+    "zustand": "5.0.8"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "3.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.180.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "ktx2-encoder": "0.6.0",
+    "playwright-core": "1.57.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  },
+  "optionalDependencies": {
+    "@tailwindcss/oxide-linux-x64-gnu": "4.3.5"
+  }
+}
