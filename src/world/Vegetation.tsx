@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { wind } from './Cloth';
 import { plateauR, pathWeight, terrainHeight, SPAWN } from './terrainMath';
@@ -155,21 +155,27 @@ varying float vGrassPh;
     // instancedMesh needs its own geometry clone to carry instanced attributes safely
     geo.setAttribute('aPhase', base.getAttribute('aPhase'));
     geo.setAttribute('aHeight', base.getAttribute('aHeight'));
-    return { baseGeo: geo, material: mat, matrices, colors, placed };
+    return { baseGeo: geo, material: mat, matrices, colors, placed, count };
   }, [count, lowQuality]);
 
-  // Fill instance matrices before first render via callback ref
-  const attachRef = (el: THREE.InstancedMesh | null) => {
+  // Fill instance buffers in a layout effect (runs after commit, before paint). A ref callback
+  // would race with R3F's arg reconstruction when the quality preset swaps the instance count.
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const el = meshRef.current;
     if (!el) return;
-    el.instanceMatrix.array.set(data.matrices);
+    const arr = el.instanceMatrix.array as Float32Array;
+    const n = Math.min(data.placed, Math.floor(arr.length / 16));
+    arr.set(n * 16 === data.matrices.length ? data.matrices : data.matrices.slice(0, n * 16));
+    el.count = n;
     el.instanceMatrix.needsUpdate = true;
-    el.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(data.colors), 3);
+    const cols = n * 3 === data.colors.length ? data.colors : data.colors.slice(0, n * 3);
+    el.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cols), 3);
     el.instanceColor.needsUpdate = true;
-    el.count = data.placed;
     el.frustumCulled = false;
-  };
+  }, [data]);
 
   return (
-    <instancedMesh ref={attachRef} args={[data.baseGeo, data.material, count]} receiveShadow frustumCulled={false} name="grass" />
+    <instancedMesh ref={meshRef} args={[data.baseGeo, data.material, data.count]} receiveShadow frustumCulled={false} name="grass" />
   );
 }

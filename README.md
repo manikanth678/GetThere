@@ -20,7 +20,7 @@ On Linux, if `npm install` hits the npm optional-dependency bug (`Cannot find na
 ### Test & capture scripts
 
 ```bash
-npm run test:smoke -- --fps 15   # 60 end-to-end checks + rAF benchmark on High and Low
+npm run test:smoke -- --fps 15   # 70 end-to-end checks + rAF benchmark on High and Low
 npm run capture                  # writes screenshots/*.png from the production build
 ```
 
@@ -121,10 +121,12 @@ screenshots/              acceptance and UI screenshots
 
 The development and test machine for Phase 1 has **no GPU**: headless Chromium falls back to **SwiftShader** (CPU rasterisation, ANGLE/Vulkan SwiftShader). The frame rates below are real measurements but describe software rendering, *not* the game's performance on a real GPU. They are reported here for honesty and as a relative signal; the RTX 4050 target class could not be verified in this environment.
 
-| Preset | Measured rAF FPS (SwiftShader, 1280×800) | Scene cost (draw calls / triangles / textures / GPU programs) |
+| Preset | Measured rAF FPS (SwiftShader, 1280×800) | Scene cost (geometries / textures / GPU programs) |
 | --- | --- | --- |
-| High | _pending benchmark_ | _pending_ |
-| Low | _pending benchmark_ | _pending_ |
+| High | 0.42 fps (5 frames in 12.0 s; 1280×800, title view) | 172 geometries / 129 textures / 44 shader programs |
+| Low | 0.75 fps (9 frames in 12.0 s; 1280×800, title view) | 181 geometries / 122 textures / 67 shader programs |
+
+Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometries, textures, shader programs). Draw-call and triangle counts are not reported by the probe.
 
 What this means:
 

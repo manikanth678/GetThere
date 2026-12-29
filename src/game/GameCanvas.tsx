@@ -13,9 +13,9 @@ import { SUN_DIR } from '../world/Sky';
 function RenderProbe() {
   const gl = useThree((s) => s.gl);
   useFrame(() => {
+    // Memory counters only: gl.info.render is reset per pass and the final post-processing quad
+    // would always report 1 draw call, which says nothing useful about the scene.
     const r = runtime.render;
-    r.calls = gl.info.render.calls;
-    r.triangles = gl.info.render.triangles;
     r.geometries = gl.info.memory.geometries;
     r.textures = gl.info.memory.textures;
     r.programs = gl.info.programs?.length ?? 0;

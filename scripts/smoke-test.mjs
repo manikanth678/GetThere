@@ -103,6 +103,18 @@ try {
     const f0 = await ev(() => window.__getthere.getState().frame);
     await page.waitForFunction(([f, k]) => window.__getthere.getState().frame >= f + k, [f0, n], { timeout: 180000, polling: 300 });
   }
+  /**
+   * Click a UI control. Buttons animated with GSAP can never satisfy Playwright's actionability
+   * "stable" check when SwiftShader frames take seconds, so fall back to a forced click.
+   */
+  async function uiClick(sel, opts = {}) {
+    try {
+      await page.click(sel, { timeout: 8000, ...opts });
+    } catch (err) {
+      if (opts.trial) throw err;
+      await page.click(sel, { force: true, timeout: 10000, ...opts });
+    }
+  }
   /** Teleport, let physics settle, return the prompt the player would see. */
   async function goTo(x, z, yaw = Math.PI, settle = 0.3) {
     await ev(([px, pz, py, s]) => {
@@ -148,14 +160,14 @@ try {
         const dt = (performance.now() - t) / 1000;
         return { frames: st2.frame - f0, seconds: dt, fps: (st2.frame - f0) / dt, render: st2.render };
       }, FPS_SECONDS);
-      console.log(`  ${q.toUpperCase().padEnd(4)} ${res.fps.toFixed(2)} fps over ${res.frames} frames in ${res.seconds.toFixed(1)} s — draw calls ${res.render.calls}, triangles ${res.render.triangles}, geometries ${res.render.geometries}, textures ${res.render.textures}, programs ${res.render.programs}`);
+      console.log(`  ${q.toUpperCase().padEnd(4)} ${res.fps.toFixed(2)} fps over ${res.frames} frames in ${res.seconds.toFixed(1)} s — geometries ${res.render.geometries}, textures ${res.render.textures}, shader programs ${res.render.programs}`);
     }
     await ev(() => window.__getthere.setQuality('high'));
   }
 
   // ------------------------------------------------------------------ new journey + opening
   console.log('\n[2] New journey & opening cinematic');
-  await page.click('[data-testid="btn-start"]');
+  await uiClick('[data-testid="btn-start"]');
   await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 15000 });
   check('opening cinematic appears after Begin New Journey', true);
   check('opening shows first title card', (await page.textContent('[data-testid="opening-title"]'))?.length > 2);
@@ -244,7 +256,7 @@ try {
   });
   await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 10000 });
   check('E opens the shrine dialog', true);
-  await page.click('[data-testid="btn-accept-quest"]');
+  await uiClick('[data-testid="btn-accept-quest"]');
   await page.waitForSelector('[data-testid="btn-accept-quest"]', { state: 'detached', timeout: 10000 });
   s = await state();
   check('quest accepted', s.quest.status === 'active');
@@ -264,13 +276,13 @@ try {
     d.simulate(0.05);
   });
   await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 10000 });
-  await page.click('[data-testid="btn-confirm-quest"]');
+  await uiClick('[data-testid="btn-confirm-quest"]');
   await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
   const prematureReason = (await page.textContent('[data-testid="rejected-reason"]'))?.trim();
   const pre = await state();
   check('shrine refuses premature confirmation', !!prematureReason && pre.quest.status === 'active', prematureReason);
   check('no XP granted before completion', pre.character.xp === 0 && pre.character.level === 1);
-  await page.click('[data-testid="btn-close-rejected"]');
+  await uiClick('[data-testid="btn-close-rejected"]');
   await page.waitForSelector('[data-testid="rejected-panel"]', { state: 'detached', timeout: 10000 });
   await ev(() => window.__getthere.simulate(0.1));
 
@@ -300,7 +312,7 @@ try {
   });
   await page.waitForSelector('[data-testid="btn-confirm-quest"]', { timeout: 10000 });
   check('confirm button enabled once objectives are done', !(await page.isDisabled('[data-testid="btn-confirm-quest"]')));
-  await page.click('[data-testid="btn-confirm-quest"]');
+  await uiClick('[data-testid="btn-confirm-quest"]');
   await page.waitForSelector('[data-testid="reward-panel"]', { timeout: 10000 });
   s = await state();
   check('quest completed and reward granted', s.quest.status === 'completed' && s.quest.rewardGranted === true);
@@ -310,7 +322,7 @@ try {
   check('title "Warden of the First Light" granted', s.inventory['title-warden']?.owned === true);
   const unlocked = Object.entries(s.achievements).filter(([, v]) => !!v).map(([k]) => k).sort();
   check('achievements unlocked (Awakened, Threshold, Flames, The First Ember, Ascendant)', ['awakened', 'chapel', 'flames', 'first-ember', 'ascendant'].every((k) => unlocked.includes(k)), unlocked.join(', '));
-  await page.click('[data-testid="btn-close-reward"]');
+  await uiClick('[data-testid="btn-close-reward"]');
   await page.waitForSelector('[data-testid="reward-panel"]', { state: 'detached', timeout: 10000 });
   await ev(() => window.__getthere.simulate(0.1));
 
@@ -321,7 +333,7 @@ try {
     d.simulate(0.05);
   });
   await page.waitForSelector('[data-testid="btn-repeat-confirm"]', { timeout: 10000 });
-  await page.click('[data-testid="btn-repeat-confirm"]');
+  await uiClick('[data-testid="btn-repeat-confirm"]');
   await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
   const reason = (await page.textContent('[data-testid="rejected-reason"]'))?.trim();
   s = await state();
@@ -329,7 +341,7 @@ try {
   check('rejected confirmation grants no extra XP', s.character.level === 3 && s.character.xp === 150, `level=${s.character.level} xp=${s.character.xp}`);
   const direct = await ev(() => window.__getthere.confirm());
   check('store-level guard also blocks a second reward', direct?.ok === false, JSON.stringify(direct));
-  await page.click('[data-testid="btn-close-rejected"]');
+  await uiClick('[data-testid="btn-close-rejected"]');
   await page.waitForSelector('[data-testid="rejected-panel"]', { state: 'detached', timeout: 10000 });
 
   // ------------------------------------------------------------------ pause menu & settings
@@ -338,17 +350,17 @@ try {
   check('Escape-equivalent opens the pause menu', (await state()).paused === true);
   const tabExpect = { character: 'Wanderer', journal: 'The First Ember', inventory: 'Inventory', skills: 'Calling', map: 'Map', achievements: 'Achievements', settings: 'Settings', save: 'Save & Exit' };
   for (const [tab, heading] of Object.entries(tabExpect)) {
-    await page.click(`[data-testid="pause-tab-${tab}"]`);
+    await uiClick(`[data-testid="pause-tab-${tab}"]`);
     await page.waitForTimeout(120);
     const txt = await page.textContent('[data-testid="pause-menu"]');
     check(`pause tab "${tab}" renders`, txt.includes(heading));
   }
-  await page.click('[data-testid="pause-tab-settings"]');
+  await uiClick('[data-testid="pause-tab-settings"]');
   await page.waitForSelector('[data-testid="quality-low"]', { timeout: 10000 });
-  await page.click('[data-testid="quality-low"]');
+  await uiClick('[data-testid="quality-low"]');
   await page.waitForTimeout(200);
   check('Low quality preset applies', (await state()).settings.quality === 'low');
-  await page.click('[data-testid="quality-high"]');
+  await uiClick('[data-testid="quality-high"]');
   await page.waitForTimeout(200);
   check('High quality preset applies', (await state()).settings.quality === 'high');
   await ev(() => window.__getthere.closePause());
@@ -358,7 +370,7 @@ try {
   console.log('\n[6] Save export / import');
   await ev(() => window.__getthere.openPause('save'));
   await page.waitForSelector('[data-testid="btn-export"]', { timeout: 10000 });
-  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('[data-testid="btn-export"]')]);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), uiClick('[data-testid="btn-export"]')]);
   const exportPath = path.join(tmpDir, 'getthere-export.json');
   await download.saveAs(exportPath);
   const exported = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
@@ -384,7 +396,7 @@ try {
   s = await state();
   check('after reload the title offers Continue', await page.isVisible('[data-testid="btn-continue"]'));
   check('reloaded state is hydrated from storage', s.quest.status === 'completed' && s.character.level === 3 && s.character.xp === 150, `quest=${s.quest.status} level=${s.character.level} xp=${s.character.xp}`);
-  await page.click('[data-testid="btn-continue"]');
+  await uiClick('[data-testid="btn-continue"]');
   await waitScreen('playing');
   await waitFrames(1);
   s = await state();
@@ -401,11 +413,11 @@ try {
     d.simulate(0.05);
   });
   await page.waitForSelector('[data-testid="btn-repeat-confirm"]', { timeout: 10000 });
-  await page.click('[data-testid="btn-repeat-confirm"]');
+  await uiClick('[data-testid="btn-repeat-confirm"]');
   await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
   s = await state();
   check('after reload, repeat confirmation still grants no XP', s.character.level === 3 && s.character.xp === 150);
-  await page.click('[data-testid="btn-close-rejected"]');
+  await uiClick('[data-testid="btn-close-rejected"]');
 
   // ------------------------------------------------------------------ console errors
   console.log('\n[8] Runtime errors');
