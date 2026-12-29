@@ -1,6 +1,6 @@
-# GetThere — Asset Register (Phase 1 + M1-P spike)
+# GetThere — Asset Register (Phase 1)
 
-Every third-party asset in GetThere Phase 1 comes from **Poly Haven** and is released under **CC0 1.0 (public domain)** — no attribution is legally required, but every source is recorded here. Fonts are under the **SIL Open Font License 1.1**. Everything else in the game is original work authored for this project (procedural geometry, shaders and canvas textures), with no third-party licences attached. The Phase 2 M1-P character comparison adds **Quaternius** CC0 test assets (§6) that are spike-only and not referenced by gameplay.
+Every third-party asset in GetThere Phase 1 comes from **Poly Haven** and is released under **CC0 1.0 (public domain)** — no attribution is legally required, but every source is recorded here. Fonts are under the **SIL Open Font License 1.1**. Everything else in the game is original work authored for this project (procedural geometry, shaders and canvas textures), with no third-party licences attached.
 
 - **Runtime asset weight:** ~43 MB total in `public/assets/` (HDRI 4.4 MB, 12 texture sets 27 MB, 9 models 12 MB). Largest single file: `public/assets/hdri/belfast_sunset_puresky_2k.hdr` at **4.4 MB** (limit: 25 MiB).
 - **Reproducible pipeline:** `npm run assets:fetch` downloads the raw Poly Haven files into `.asset-cache/` (git-ignored); `npm run assets:optimize` writes the compact runtime files in `public/assets/`. The raw cache is not needed to run or build the game.
@@ -73,18 +73,9 @@ These files were written from scratch for this project; no external models, imag
 - **Terrain, grass, dead trees, ruins, far ridges, valley mist, particles** (`src/world/terrainGeometry.ts`, `Vegetation.tsx`, `worldPropsParts.tsx`, `Atmosphere.tsx`): procedural geometry with seeded randomness; grass is a single instanced mesh deformed in the vertex shader.
 - **Audio** (`src/systems/audio.ts`): all ambience, music drone and sound effects are synthesised live with the Web Audio API. No audio files exist, and the audio graph is only created after the first user gesture.
 
-## 6. Spike-only assets (M1-P character test — not used by gameplay)
+## 6. M1-P spike assets — evaluated and rejected (not in the build or repo)
 
-For the Phase 2 character-asset comparison (roadmap §M1-P) two free **Quaternius** packs released under **CC0 1.0 (public domain)** were converted and placed under `public/assets/spike/quaternius/`. **Nothing in the normal game references this folder**; it is loaded only when the game is opened with `?spike=quaternius` (see `src/character/QuaterniusSpike.tsx`), and can be deleted without affecting gameplay.
-
-| Source pack (itch.io, free Standard edition, CC0 1.0) | Original files used | Runtime file(s) in `public/assets/spike/quaternius/` | Cost |
-| --- | --- | --- | --- |
-| Universal Base Characters [Standard] — quaternius.itch.io/universal-base-characters | `Base Characters/Godot - UE/Superhero_Male_FullBody.gltf` | `male.glb` (7 embedded 1K WebP textures) | 14,318 tris, 65 joints, 1.0 MB |
-| (same pack) | `…/Superhero_Female_FullBody.gltf` | `female.glb` | 15,060 tris, 65 joints, 1.1 MB |
-| (same pack, Hairstyles / Rigged to Head Bone) | `Hair_SimpleParted`, `Hair_Buzzed`, `Hair_Beard`, `Hair_Long`, `Hair_Buns` | `hair-short.glb`, `hair-buzzed.glb`, `hair-beard.glb`, `hair-long.glb`, `hair-buns.glb` | 830–3,284 tris each, 0.2–0.4 MB each |
-| Universal Animation Library [Standard] — quaternius.itch.io/universal-animation-library | `Unreal-Godot/UAL1_Standard.glb` (root-motion-free) | `animations.glb` (43 clips incl. Idle, Walk, Jog, Sprint, Jump, Sword, Interact, Spell, Sitting, Roll) | 7.4 MB, 13,744 tris of mannequin body (unused — only clips are played) |
-
-License texts from the zips are kept alongside the files (`LICENSE-quaternius-cc0.txt`, `LICENSE-quaternius-ual-cc0.txt`). The conversion script is `scripts/spike-quaternius-assets.mjs` (raw zips live in the git-ignored `.asset-cache/quaternius/`); the capture script is `scripts/spike-quaternius.mjs` (output: `screenshots/spike-quaternius/`). Both packs are also available in paid Pro/Source editions with more bases and hairstyles — not purchased and not needed for the spike.
+For the Phase 2 character-asset test (roadmap §M1-P) two free **Quaternius** packs (CC0 1.0) were evaluated in-scene: *Universal Base Characters [Standard]* (masculine/feminine bases + five hairstyles) and *Universal Animation Library [Standard]* (43 clips). After seeing the side-by-side screenshots (archived in `screenshots/spike-quaternius/`, write-up in [`docs/M1P_QUATERNIUS_SPIKE.md`](./docs/M1P_QUATERNIUS_SPIKE.md)) the decision (Q10, rev 4) was to **keep the current procedural Wanderer**: the Quaternius Standard bases are barefoot superhero-proportioned mannequins that clash with the dark-fantasy style, and Phase 2 will not build a face/hair system. The converted GLBs, the `?spike=quaternius` component and the spike scripts were therefore **deleted** — no Quaternius code, models or textures exist in `public/assets/`, `src/` or the production build. The raw zips remain only in the git-ignored `.asset-cache/quaternius/` on the development machine and are not needed to run, build or test the game.
 
 ## 7. Zero-cost compliance
 

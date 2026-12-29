@@ -1,10 +1,10 @@
-# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 done, M1-P complete, awaiting Q10 decision)
+# GetThere — Phase 2 roadmap (rev 4 — Q10 decided: keep the knight; M0 done, M1 blocked on RTX 4050 results)
 
-**Status:** approved with changes. **M0 (save schema v2 + migration harness) is done** (88 smoke checks green). **M1-P (Quaternius in-scene test) is complete** — screenshots and assessment are in [`M1P_QUATERNIUS_SPIKE.md`](./M1P_QUATERNIUS_SPIKE.md) and `screenshots/spike-quaternius/`. M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
+**Status:** rev 4. **M0 (save schema v2 + migration harness) is done.** **M1-P is closed:** after seeing the side-by-side screenshots you chose to **keep the current knight** — Quaternius is not adopted, no face/hair system is built in Phase 2, and the spike is removed from the production build. **M1 is blocked until you send the RTX 4050 results** (`docs/GPU_VERIFICATION.md`); any fixes they require happen first. **M3 is gated on your approval of the custom-tier / anti-farming proposal (§4.3)**, which I will put to you before M3 starts.
 
-**Scope:** character creation (including face, hair and gender presentation), levelling, quest journal with **real-world daily / weekly / custom quests** as its core, inventory and saves.
+**Scope:** character creation (name, Calling, attributes, cloak dye and armour patina only), levelling, quest journal with **real-world daily / weekly / custom quests** as its core, inventory and saves.
 
-**Explicitly out of scope for Phase 2:** new districts or regions, combat, NPCs / dialogue trees, crafting, vendors / currency, key rebinding, gamepad, cloud saves, real-time cutscenes, new world art. The Awakening District is unchanged; the only Phase 1 visual work that may still happen is whatever the RTX 4050 verification pass (`docs/GPU_VERIFICATION.md`) turns up.
+**Explicitly out of scope for Phase 2:** replacing or re-rigging the Wanderer (no Quaternius pack, no new character model, no face/hair/gender-presentation system, no animation replacement), new districts or regions, combat, NPCs / dialogue trees, crafting, vendors / currency, key rebinding, gamepad, cloud saves, real-time cutscenes, new world art. The Awakening District is unchanged; the only Phase 1 visual work that may still happen is whatever the RTX 4050 verification pass (`docs/GPU_VERIFICATION.md`) turns up.
 
 ---
 
@@ -30,6 +30,18 @@ Everything else from rev 1 (save-first design, milestones, slot saves, tests, ze
 | **Q13** | **Great helm off by default; toggleable cosmetic** in the Character tab (applies once the face/hair model work in M1 ships). |
 | **M0** | **Approved to start now.** |
 | **RTX 4050 results** | Any performance or visual problems they reveal are fixed **before M1** begins. |
+
+### Rev 4 — Q10 decided (your feedback)
+
+| Item | Decision |
+| --- | --- |
+| **Q10 — character assets** | **Keep the current knight.** Quaternius is **not adopted**; M1-P is closed (screenshots and write-up archived in `screenshots/spike-quaternius/` and [`M1P_QUATERNIUS_SPIKE.md`](./M1P_QUATERNIUS_SPIKE.md) as evidence only). |
+| **No face / hair / gender system** | Phase 2 does **not** build a face, hair, skin-tone, presentation or helm-off system. The Wanderer stays the closed-helm knight with its procedural animation. |
+| **M1 scope (trimmed)** | Character creation covers **name, Calling, attributes (spread + 4 free points), cloak dye (4) and armour patina (2)** only. `Appearance` in schema v2 is trimmed to `cloak` and `patina`. |
+| **Spike out of the production build** | The `?spike=quaternius` component, `Scene.tsx` hook, spike scripts and `public/assets/spike/quaternius/` GLBs are deleted from the repo; `npm run build` / `dist/` contains no Quaternius code or assets. Only the archived screenshots and doc remain (not built). |
+| **Q13 — great helm** | Moot without a face/hair system: the great helm stays an equippable item exactly as in Phase 1 (equip/unequip toggles the helm mesh); no off-by-default cosmetic. |
+| **Custom quest tiers (Q11)** | Roadmap keeps **Epic (2,000 XP, +3)** and **Legendary (5,000 XP, +5)** custom quests, **at least 3 objectives each** (3–5 in the form), **Legendary deadlines up to 365 days** (30–365 d; Epic 7–90 d), and the **anti-farming limit**: max **3 active custom quests** + per-tier **confirm cooldown** (24 h Light/Standard/Ambitious, 3 d Great, **7 d Epic**, **30 d Legendary**). **These exact numbers are proposed to you for approval before M3 starts** — see §4.3. |
+| **M1 start** | **Do not start M1 until the RTX 4050 results arrive** and any fixes they require are done. |
 
 ---
 
@@ -59,6 +71,7 @@ Phase 1 has working single-instance versions of most systems; Phase 2 turns them
 4. **Real-world quests are honour-based.** The player ticks progress and explicitly confirms completion; the game never auto-claims a reward. The store still guards every reward so the same quest instance can never pay twice.
 5. **Time is explicit and testable.** Period math and confirmation functions take an injectable `now`; the debug bridge can roll the journal clock forward to test daily/weekly resets deterministically without touching the system clock.
 6. **Same visual language** (ledger styling, existing components and test ids), **small reversible commits** (one milestone = one local commit, `tsc` + build + smoke green).
+7. **Spike code never ships.** Experimental routes/assets stay out of the production build; after the Q10 decision the M1-P spike was deleted from the repo.
 
 ---
 
@@ -95,13 +108,8 @@ interface PersistedStateV2 {
     name: string; classId: ClassId; level: number; xp: number; xpTotal: number;
     attributes: Attributes; health: number; maxHealth: number; createdAt: number;
     appearance: {
-      presentation: 'feminine' | 'masculine' | 'androgynous';
-      skinTone: 0 | 1 | 2 | 3 | 4;
-      hair: string;               // hairstyle id from the asset pack
-      hairColor: 0 | 1 | 2 | 3 | 4;
-      cloak: 0 | 1 | 2 | 3;       // dye preset (extra)
-      patina: 0 | 1;              // armour finish (extra)
-      helm: boolean;              // great helm on/off — face and hair show when off
+      cloak: 0 | 1 | 2 | 3;       // cloak dye preset (umber / moss / slate / ash)
+      patina: 0 | 1;              // armour finish (worn steel / dark iron)
     };
   };
   quests: Record<string, QuestState>;     // 'first-ember' + dynamic instance ids
@@ -115,7 +123,7 @@ interface PersistedStateV2 {
 ```
 
 - **No `attributePoints` field** — Q2 says no spendable points. Attributes rise only from quest completion (creation's 4 free points from Q1 are applied once at creation and stored in `attributes`).
-- **Migration (`src/persistence/migrate.ts`, new):** `1 → 2` fills `appearance` defaults (existing saves get masculine presentation, a default hair and helm on, so the existing knight is unchanged until the player picks otherwise in a future creation — no rename/restyle flow in Phase 2), `xpTotal = cumulative XP`, `journal` initialised, inventory `count: 1`, `seen: true` for owned items, `kind: 'main'`, `category: 'strength'` on existing quest states.
+- **Migration (`src/persistence/migrate.ts`, new):** `1 → 2` fills `appearance` defaults (`cloak: 0`, `patina: 0` — the existing save looks exactly like the Phase 1 knight; there is no rename/restyle flow in Phase 2), `xpTotal = cumulative XP`, `journal` initialised, inventory `count: 1`, `seen: true` for owned items, `kind: 'main'`, `category: 'strength'` on existing quest states.
 - **Backup:** before the first v2 write, `primary` is copied to `primary-v1-backup` (never read by the game).
 - **Export/import wrapper** gains a display `meta` block (name, calling, level, play time) and keeps accepting the three legacy shapes; `validateSave` always runs *migrate → validate*.
 
@@ -151,10 +159,12 @@ Five dailies and five weeklies, stored in `src/game/realworld.ts` as data (easy 
 
 ### 4.3 Custom quests
 
+> **Proposal to approve before M3 starts (Q11, rev 3–4).** The table below is the complete custom-tier proposal: **Epic = 2,000 XP / +3 attribute**, **Legendary = 5,000 XP / +5 attribute**; **both require 3–5 objectives and a real time horizon** (Epic deadline 7–90 days; **Legendary deadline 30–365 days**); **anti-farming limit = at most 3 active custom quests + per-tier confirm cooldown** (`journal.customCooldowns`: 24 h for Light/Standard/Ambitious, 3 d for Great, **7 d for Epic**, **30 d for Legendary**), checked at confirmation only. I will put these numbers to you for explicit sign-off **before M3 begins**; say so earlier if you want any of them changed.
+
 - **Creation form** (in the Journal tab → *New Quest*):
   - Title (3–60 characters) and optional one-line intention (≤ 120 characters).
   - Category: one of the five attributes.
-  - Objectives: 1–5 steps, each 2–80 characters, each with a target count 1–20 (e.g. "Run — 3 times").
+  - Objectives: 1–5 steps (Epic and Legendary: 3–5, i.e. at least three), each 2–80 characters, each with a target count 1–20 (e.g. "Run — 3 times").
   - Tier: chosen by the player; the reward is recomputed from the tier id on load, never trusted from the save file. Tier also constrains the form (objectives, deadline):
 
 | Tier | XP | Attribute gain | Objectives | Deadline window (local time) | Confirm cooldown |
@@ -232,57 +242,26 @@ Order: **M0 → M1 → M2 → M3 → M4 → M5 → M6.** Each milestone ships on
 - Fixtures for v1 (fresh, mid-quest, completed/rewarded, corrupted, export wrapper) migrated and asserted in the smoke test.
 - **Done when:** a Phase 1 save loads unchanged, completes *The First Ember* and reloads under v2. — **Done:** 88 smoke checks green (incl. v1 fresh/completed fixtures, corrupted/newer rejection, v2 sanitising and a full v1 boot → migrate → play → save v2 → reload run).
 
-### M1-P — Quaternius in-scene test (pre-M1 spike, no game changes)  *(~0.5 day, before M1)*
+### M1-P — Quaternius in-scene test (pre-M1 spike)  *(~0.5 day) — DONE, CLOSED (Q10: keep the knight)*
 
-Per your Q10 decision, the knight is **not** replaced yet. This spike only gathers evidence:
+- Ran as planned: free CC0 Quaternius Standard bases, hair and animations in the live scene, five 1440×900 side-by-side screenshots (`screenshots/spike-quaternius/`), write-up in [`M1P_QUATERNIUS_SPIKE.md`](./M1P_QUATERNIUS_SPIKE.md).
+- **Outcome:** you chose to keep the current knight. Quaternius is not adopted; **no face/hair/gender system in Phase 2**.
+- **Clean-up (done):** the spike component, `?spike=quaternius` hook in `Scene.tsx`, conversion/capture scripts and `public/assets/spike/quaternius/` were removed from the repo and production build. Only the archived screenshots and doc remain.
 
-1. Fetch the CC0 Quaternius Universal Base Characters (Standard) — one or two bases (e.g. Regular feminine + Regular masculine) and a couple of hairstyles — and convert them to optimised GLB in `public/assets/spike/` (not referenced by the game; documented in `ASSETS.md` if kept).
-2. A throwaway test route / debug flag (e.g. `?spike=quaternius`) that places the Quaternius character on the pilgrim path at the spawn/close-up position, in the **current scene, lighting, fog, post-processing and camera** (same sun, HDRI, N8AO, bloom, grade, ACES, vignette as the game), next to the current Wanderer.
-3. Capture **side-by-side screenshots** at 1440×900: (a) close-up of both characters under the same light, (b) full-body on the path with the chapel and monument behind, (c) one shot in the sanctuary interior light. Also note the triangle/texture cost and any z-fighting/shadow/material issues.
-4. Send you the images and the honest assessment (style fit, lighting response, proportions vs. the armour set). **No armour re-fit, no animation replacement, no character swap** until you decide.
-
-If the Quaternius download is blocked by the site's email/checkout flow, I will say so and ask you to drop the free zip into `.asset-cache/quaternius/` — that is the only external step.
-
-### M1 — Character creation + face, hair and gender presentation  *(~3–3.5 days, starts after M1-P decision and RTX 4050 fixes)*
+### M1 — Character creation: identity, Calling, attributes, cloak dye & patina  *(~1–1.5 days — blocked until RTX 4050 results arrive)*
 
 **Flow:** Title → *Begin New Journey* → **Character Creation** → Confirm → existing opening cinematic → gameplay. Continue skips creation.
 
 1. **Identity** — name (2–20 chars, trimmed, placeholder "Wanderer", inline validation).
 2. **Calling** — one of the five existing callings with title, blurb, creed, favoured attribute and starting attribute array (Q1): each Calling starts with its spread plus **4 free points**, min 8 / max 16 per attribute, unspent points allowed with a confirm warning. Sets `classId`.
-3. **Presentation, face & hair** — built on the CC0 asset swap described below:
-   - *Gender presentation:* Feminine / Masculine / Androgynous — selects body base and default proportions; any presentation can use any face, hairstyle, colour or calling (presentation is cosmetic only, no stat effect, no gating).
-   - *Face:* skin tone (5 presets) and eyebrow shape from the pack; a short face note (e.g. soft / angular jaw via base choice or proportion tweak where the rig allows).
-   - *Hair:* 6–10 hairstyles from the pack, hair colour (5 presets, includes grey/white).
-4. **Extras (Q3):** cloak dye (4 muted presets: umber, moss, slate, ash) and armour patina (worn steel / dark iron) applied to existing materials.
-5. **Preview:** fixed lit turntable showing the chosen character (head/shoulders at minimum) — counts as the Q4 stretch goal, cut to a static card + gear list if it costs more than ~0.5 day.
-6. **Confirm** calls `startNewJourney(draft)` → builds initial state, autosaves after the cinematic; cancelling writes nothing; reload during creation returns to the title. Existing save protection as in rev 1 (explicit "replace your chronicle" warning; M5 adds real slots).
-7. **Cloak/estoc/rig integration** — the Wanderer now uses the CC0 character as its body with the existing armour pieces re-fitted/attached and the great helm hidden by default (`appearance.helm: false`) so face and hair are visible; the helm item can be toggled back on as a cosmetic.
-8. **Tests:** creation screen only for new profiles; every Calling/category combination valid; free points constraints; hair/presentation/skin/hair colour/cloak/patina saved and survive reload; cancel writes no save; model reflects the choices in the character close-up; *The First Ember* still completable.
+3. **Extras (Q3)** — **cloak dye** (4 muted presets: umber, moss, slate, ash) and **armour patina** (worn steel / dark iron), applied to the existing cloak and armour materials on the current Wanderer (`CharacterRig`). The knight model, helmet, equipment reactions and procedural animation are unchanged.
+4. **Preview** — a lit card showing the current knight with the chosen cloak dye and patina (a live 3D preview is a stretch goal per Q4; cut to the static/gear card if it costs more than ~0.5 day). No face, hair, skin-tone, gender-presentation or face close-up steps exist.
+5. **Confirm** calls `startNewJourney(draft)` → builds initial state, autosaves after the cinematic; cancelling writes nothing; reload during creation returns to the title. Existing save protection as in rev 1 (explicit "replace your chronicle" warning).
+6. **Tests:** creation screen only for new profiles; every Calling/category combination valid; free points constraints (min 8 / max 16 / 4 points); name validation; cloak dye and patina saved, clamped (`cloak` 0–3, `patina` 0–1) and reflected on the knight's materials in the character close-up; cancel writes no save; legacy v1/v2 saves skip creation; *The First Ember* still completable with the same Phase 1 appearance.
 
-#### Character assets — feasibility, what exists, what is missing
+#### Character decision (Q10 — settled)
 
-**Verdict: practical, but it replaces the Wanderer's body and animation rig rather than adding parts to the current one — which is exactly why M1-P tests it in-scene first (Q10).** The current character is a closed-helm knight assembled from primitives with procedural animation — there is no head, face or skeleton to attach hair to, and no CC0 face/hair meshes exist that are built for that primitive body. The realistic route is to adopt an existing CC0 rigged character pack and re-fit the armour to it, pending your decision on the M1-P screenshots.
-
-*Available (free, CC0, redistributable in this repo, listed in `ASSETS.md` on adoption):*
-
-| Asset | Licence | What it provides |
-| --- | --- | --- |
-| **Quaternius — Universal Base Characters (Standard)** | CC0 | 6 rigged humanoid bases (Superhero / Regular / Teen × male / female), 20 mix-and-match hairstyles (long, buns, parted, buzzed, beard, eyebrows…), glTF/FBX, ~13k triangles, textured. The free Standard portion is CC0; skin/eye colour shaders are only in the paid Source edition — we recolour materials in code instead, so nothing needed is paywalled. |
-| **Quaternius — Universal Animation Library (Standard)** | CC0 | 45 animations on the matching universal humanoid rig, GLB (~7.3 MB), including Idle, Walk, Jog, Sprint, Jump start / loop / land, Interact, Sword Idle — enough to replace the procedural cycles. |
-
-*What is **not** available (and why no other pack is planned):*
-
-- No **dark-fantasy, semi-realistic face/hair pack under CC0** that fits the current hand-built knight; Poly Haven has no character assets. Quaternius is stylised low-poly, so the Wanderer's look will change (blockier head/hands, more conventional proportions) while the armour, palette, fog and lighting stay.
-- **Mixamo / Ready Player Me** are excluded: account-bound licences, hosted-service dependencies and redistribution limits conflict with the zero-cost, offline, repo-contained rules.
-- **No custom face sculpting, lip-sync, facial animation or body sliders** in Phase 2 — face = base + skin tone + eyebrows; presentation = base choice; hair = pack meshes + colour.
-
-*What is needed from you / what could block it:*
-
-1. **Approval of the visual change** (character model + animation system replaced by the CC0 pack). If you reject the style change, the alternative is procedural face/hair on the existing primitive knight (no external assets, very limited realism) — say so in Q10.
-2. **Asset files:** the packs are free downloads from quaternius.com / itch.io, which may involve an email/checkout step. I will try to fetch them automatically; **if that is blocked, you will need to download the two free zips manually and place them in `.asset-cache/quaternius/`** (exact links and folder layout will be in the milestone notes) — nothing else is missing.
-3. If you would rather not use the pack and do not accept procedural face/hair, then the missing piece is a **commissioned or licensed asset set**: rigged humanoid body + head, ≥ 6 skinned hairstyles, face/skin textures, humanoid animations (idle/walk/run/jump), licence allowing redistribution in a public repo, matching the existing knight's dark-fantasy style.
-
-*Integration tasks (inside M1):* fetch + optimise GLBs (< 25 MiB each, textures optimised like existing models); replace `CharacterRig` limb animation with `AnimationMixer` (Idle / Walk–Jog / Sprint / Jump / Land / Interact) driven by the existing controller state; keep footsteps, stamina, camera, capsule and cloak wind; re-fit cuirass/pauldrons/vambraces/greaves/cloak/estoc to the new skeleton or simplify the visible outfit; update the third acceptance screenshot (close-up) and title/HUD framing if needed.
+The M1-P test showed the free Quaternius Standard bases (superhero-proportioned barefoot mannequins) clash with the dark-fantasy look and would replace the body/rig rather than add parts to the knight. **Decision: keep the hand-built Wanderer** — no CC0 character pack, no new rig, no face/hair/gender system, no animation replacement in Phase 2. The spike is removed from the production build (archived evidence only). The great helm remains an equippable item as in Phase 1.
 
 ### M2 — Levelling & quest-driven attributes  *(~0.75 day)*
 
@@ -294,9 +273,9 @@ If the Quaternius download is blocked by the site's email/checkout flow, I will 
 6. **Achievements (Q9):** keep the 7 existing ids; append `level-5` and `level-10`.
 7. **Tests:** *The First Ember* still yields level 3 / 150 XP / Strength 13 / items / title once; overflow across multiple levels grants the right max HP; level-up restores health; no attribute changes without a quest; repeated confirm refused; reload preserves everything.
 
-### M3 — Real-world quests and journal (daily / weekly / custom)  *(~3 days)*
+### M3 — Real-world quests and journal (daily / weekly / custom)  *(~3 days — starts after the custom-tier / anti-farming proposal in §4.3 is approved)*
 
-Core of Phase 2's quest work — full spec in §4.
+Core of Phase 2's quest work — full spec in §4. Before writing M3 code I re-send the §4.3 proposal (Epic 2,000 XP / +3, Legendary 5,000 XP / +5, ≥ 3 objectives each, Legendary deadline up to 365 days, max 3 active custom quests, per-tier confirm cooldowns 24 h / 3 d / 7 d / 30 d) for explicit approval.
 
 1. **Quest engine:** generic `acceptQuest(id)`, `completeObjective(id, objectiveId)` (in-world), `tickObjective(id, objectiveId, delta)`, `confirmQuest(id)` (main → shrine path), `confirmRealWorldQuest(id)`, `abandonQuest(id)`, `trackQuest(id)`, `rolloverJournal(now)`; all quest actions call `rolloverJournal()` first.
 2. **Templates & period math** (`src/game/realworld.ts`): 5 daily + 5 weekly templates, `dayKeyOf(date)`, `weekKeyOf(date)`, `deadlineFor(kind, now)`, tier table, instance factory (`daily:<templateId>:<dayKey>`, `weekly:<templateId>:<weekKey>`, `custom:<id>`).
@@ -336,11 +315,11 @@ Same as rev 1 (Q6: autosave + 3 manual character slots):
 
 ### M6 — QA, docs, screenshots, sign-off  *(~1 day)*
 
-- Extend smoke suite from 70 to roughly 140–170 checks covering M1–M5 (creation, appearance, levelling, real-world quests/resets/guards, journal, inventory, slots, migration).
+- Extend smoke suite from the current 88 to roughly 140–170 checks covering M1–M5 (creation, Calling/attributes/dye/patina, levelling, real-world quests/resets/guards, journal, inventory, slots, migration).
 - Extend `window.__getthere` with deterministic helpers (draft creation, `rolloverAt(ts)`, `tickObjective`, `confirmRealWorldQuest`, `createCustomQuest`, `grantXp`, slot switching) and document them.
-- Refresh the 7 screenshots and add new ones: character creation (presentation/face/hair), journal Today/This Week, New Quest form, confirm dialog, inventory filters, chronicle slot list.
-- Update README (features, controls, architecture, limitations, measured FPS from the RTX 4050 pass), `ASSETS.md` (add Quaternius CC0 entries), docs.
-- Performance/visual check on High and Low against the GPU numbers; keep the new UI off the per-frame render path.
+- Refresh the 7 screenshots and add new ones: character creation (identity, Calling, attributes, cloak dye, patina), journal Today/This Week, New Quest form, confirm dialog, inventory filters, chronicle slot list. No character-model changes.
+- Update README (features, controls, architecture, limitations, measured FPS from the RTX 4050 pass), `ASSETS.md` (Quaternius stays recorded as evaluated/rejected, not used), docs.
+- Performance/visual check on High and Low against the GPU numbers; keep the new UI off the per-frame render path. Confirm `dist/` contains no spike files and gameplay scene cost is unchanged from Phase 1.
 - Final local commit; nothing pushed.
 
 ---
@@ -358,15 +337,15 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | Milestone | Estimate | Depends on | Ships something playable on its own? |
 | --- | --- | --- | --- |
 | M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) — **done** |
-| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 — **done, awaiting your decision** |
-| M1 Creation + face/hair/presentation (per Q10 decision) | 3–3.5 days | M0, M1-P decision, RTX 4050 fixes | Yes — create any Calling; visible face/hair if pack adopted; new rig only if approved |
+| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 — **done, closed (keep the knight); spike removed from the build** |
+| M1 Creation: name, Calling, attributes, cloak dye, patina | 1–1.5 days | M0, **RTX 4050 results + fixes** | Yes — create any Calling; brighter/darker cloak and armour finish; knight model unchanged |
 | M2 Levelling & quest-driven attributes | 0.75 day | M1, M0 | Yes — level-up HP and attribute grants |
-| M3 Real-world quests & journal | 3 days | M2, M0 | Yes — daily/weekly/custom quests, resets, history |
+| M3 Real-world quests & journal | 3 days | M2, M0, **§4.3 tier/anti-farm proposal approved** | Yes — daily/weekly/custom quests, resets, history |
 | M4 Inventory | 1 day | M0 | Yes — filters, detail, counts, NEW markers |
 | M5 Save slots & metadata | 1 day | M0, M1 | Yes — 3 characters + autosave |
 | M6 QA, docs, sign-off | 1 day | all | Release candidate |
 
-**Total ≈ 10.75–11.25 working days** including the 0.5-day M1-P spike (about two working weeks). Committed locally per milestone; nothing pushed.
+**Total ≈ 8.75–9.25 working days** including the 0.5-day M1-P spike already spent (about two working weeks). Committed locally per milestone; nothing pushed.
 
 ---
 
@@ -382,26 +361,24 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | `src/persistence/db.ts` | slot ids, metadata writes, `primary` → `slot-1` migration, backup record |
 | `src/systems/save.ts` | active slot, autosave to active slot, export filename/meta, import preview |
 | `src/store/gameStore.ts` | generic quest/item/XP/attribute actions, confirmation guards, rollover, tracking, custom quests, draft creation |
-| `src/ui/CharacterCreation.tsx` *(new)* | identity → calling → attributes → presentation/face/hair → extras → confirm |
+| `src/ui/CharacterCreation.tsx` *(new)* | identity → Calling → attributes (spread + 4 points) → cloak dye & patina → confirm |
 | `src/ui/tabs/*` *(new, split from PauseMenu)* | Character, Journal (list/detail/new quest/confirm), Inventory (filters/detail); existing test ids kept |
 | `src/ui/TitleScreen.tsx` | chronicle slots, creation entry, empty state |
 | `src/ui/HUD.tsx` | tracked quest of any kind, deadline chip, level-up banner |
 | `src/ui/Cinematic.tsx` | level-up card if the existing banner is not reusable |
-| `src/character/CharacterRig.tsx` | CC0 skinned model + `AnimationMixer`, appearance props (presentation, skin, hair, hair colour, cloak dye, patina, helm toggle), re-fitted armour |
-| `src/character/Player.tsx`, `src/character/runtime.ts` | animation state from controller (idle/walk/sprint/jump/land), footsteps preserved |
-| `src/config/layout.ts` | starting attribute spreads / appearance defaults if shared with creation |
+| `src/character/CharacterRig.tsx` | cloak dye + armour patina material tinting only; knight geometry, equipment reactions and procedural animation unchanged (no new model/rig) |
+| `src/config/layout.ts` | starting attribute spreads / dye & patina defaults if shared with creation |
 | `src/game/Scene.tsx`, `src/world/Interactives.tsx` | quest/location ids generic; nothing new in the world |
 | `src/debug.ts` | creation, rollover clock, objective ticking, confirm, custom quest, slots |
-| `scripts/fetch-assets.mjs`, `scripts/optimize-assets.mjs` | download/optimise Quaternius packs (manual-drop fallback documented) |
 | `scripts/smoke-test.mjs`, `scripts/capture.mjs` | new sections/checks, migration fixtures, new screenshots |
-| `README.md`, `docs/PHASE2_ROADMAP.md`, `ASSETS.md` | documentation; Quaternius CC0 entries |
+| `README.md`, `docs/PHASE2_ROADMAP.md`, `ASSETS.md` | documentation; Quaternius recorded as evaluated and rejected (not used, not in build) |
 
 ---
 
 ## 8. Save compatibility & safety rules
 
 - **Never destructive:** v1 `primary` is copied to `primary-v1-backup` before the first v2 write; slot deletion keeps a backup until the next save in that slot.
-- **Everything is migrated then validated:** new fields clamped (attributes 1–999, counts, deadlines finite and ≤ 1 year ahead, appearance enums, hair ids in the pack allow-list, tracked quest must exist).
+- **Everything is migrated then validated:** new fields clamped (attributes 1–999, counts, deadlines finite and ≤ 1 year ahead, appearance `cloak` 0–3 and `patina` 0–1, tracked quest must exist).
 - **Rewards are never trusted from disk:** template/tier ids determine XP and attribute amounts; unknown ids are dropped; `completed ⇒ rewardGranted`.
 - **Idempotent guards stay:** `rewardGranted` is the single source of truth for "paid once" for every quest kind.
 - **Storage failures degrade gracefully:** IndexedDB errors fall back to `localStorage`; quota errors surface as a toast and never crash the game.
@@ -411,6 +388,7 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 
 ## 9. Out of scope for Phase 2
 
+- No character-model replacement, re-rigging or animation replacement; no face, hair, skin-tone or gender-presentation system (Q10 — keep the knight; Quaternius rejected and removed from the build). No new character-creation assets; `CharacterRig` only gains cloak-dye and patina material options.
 - No new districts, terrain, buildings or props; the Awakening District and its in-world quest are unchanged.
 - No combat, enemies, damage, death loop or weapon arts.
 - No NPCs, dialogue trees, vendors, currency, crafting or usable consumables.
@@ -424,7 +402,7 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 
 ## 10. Acceptance criteria for Phase 2 (release candidate)
 
-1. A new player creates a named character of any Calling with a valid attribute spread (Q1: spread + 4 free points, min 8 / max 16), and chooses cloak dye and patina (extras) plus, per the Q10 decision and M1-P, gender presentation, skin tone, hair and hair colour; chosen appearance is visible in-game and survives reload.
+1. A new player creates a named character of any Calling with a valid attribute spread (Q1: spread + 4 free points, min 8 / max 16), and chooses cloak dye (4) and armour patina (2); the chosen dye and patina are visible on the existing knight in-game and survive reload. The knight model and its closed helm are unchanged — there is no face, hair or gender-presentation step in Phase 2, and the production build contains no Quaternius or spike code/assets.
 2. Levels add max HP (+10 per level, full heal) and nothing else; the only way attributes increase is completing a quest, which raises the attribute matching the quest's category by the specified amount; *The First Ember* still pays level 3 / 150 XP / Strength +1 / items / title exactly once.
 3. Daily and weekly quests appear automatically each local day / ISO week (Monday 00:00), show category, objectives, deadline and rewards, expire at their deadline, reset into fresh instances, and pay out only after the player confirms a fully completed quest — never twice, never for expired quests, never retroactively after missed periods.
 4. Custom quests can be created with title, category, objectives, deadline and tier from Light to Legendary (Epic and Legendary require ≥ 3 objectives; Legendary deadlines up to 365 days); they can be ticked, confirmed, abandoned, expire correctly and are kept in history; at most 3 are active; per-tier confirm cooldowns (24 h / 3 d / 7 d / 30 d) and the single-payment guards are enforced; creating, ticking or confirming never pays twice.
@@ -432,7 +410,7 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 6. Inventory supports filters, detail/compare, equip/unequip, counts and NEW markers, all persisted and validated; no economy.
 7. Autosave + 3 character slots: create, play, switch, export, import into a slot, delete, reload with full isolation; v1 saves migrate without data loss.
 8. `npx tsc --noEmit` clean, `npm run build` passes, smoke suite (~140–170 checks) passes with 0 errors, screenshots refreshed, README/docs updated, all commits local.
-9. No regression in scene cost / FPS versus the Phase 1 / RTX 4050 measurements on the same hardware.
+9. No regression in scene cost / FPS versus the Phase 1 / RTX 4050 measurements on the same hardware; gameplay scene cost is unchanged from Phase 1 (no character-model swap, no spike assets).
 
 ---
 
@@ -444,23 +422,25 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | --- | --- |
 | Q1 | Starting attributes: Calling spread + 4 free points, min 8, max 16 |
 | Q2 | **No spendable points.** Each completed quest raises the attribute matching its category (+1 Strength for *The First Ember*). Levels add +10 max HP and a full heal only. |
-| Q3 | Cloak dye (4) and armour patina (2) kept as extras, alongside face/hair/gender presentation |
+| Q3 | Cloak dye (4) and armour patina (2) kept as extras — and, per rev 4, they are the **only** appearance choices in Phase 2 (no face/hair/gender presentation) |
 | Q4 | 3D preview: stretch goal, cut if it costs more than ~0.5 day |
 | Q5 | The two exploration side quests are **skipped**; real-world daily/weekly/custom quests are the core of M3 |
 | Q6 | Autosave + 3 manual character slots |
 | Q7 | No renaming after creation |
 | Q8 | No consumables/economy in Phase 2 |
 | Q9 | Add `level-5` and `level-10` achievements |
-| Q11 | Reward schedule: daily 100 XP / +1 · weekly 500 XP / +2 · weekly reset Monday 00:00 local (Q12). Custom: Light 50 / +1 (24 h cooldown) · Standard 100 / +1 (24 h) · Ambitious 250 / +1 (24 h) · Great 500 / +2 (3 d) · **Epic 2,000 / +3 (7 d, ≥ 3 objectives, deadline ≥ 7 d)** · **Legendary 5,000 / +5 (30 d, ≥ 3 objectives, deadline 30–365 d)**. Anti-farming: max 3 active custom quests + per-tier confirm cooldown. |
+| Q10 | **Keep the current knight** (rev 4). Quaternius not adopted; no face/hair/gender system in Phase 2; M1 = name, Calling, attributes, cloak dye, patina only. The M1-P spike is removed from the production build (screenshots/docs kept as archived evidence). |
+| Q11 | Reward schedule: daily 100 XP / +1 · weekly 500 XP / +2. **Custom quest tiers — proposal to approve before M3:** Light 50 / +1 (24 h cooldown) · Standard 100 / +1 (24 h) · Ambitious 250 / +1 (24 h) · Great 500 / +2 (3 d) · **Epic 2,000 XP / +3** (7 d cooldown, **3–5 objectives**, deadline 7–90 days) · **Legendary 5,000 XP / +5** (30 d cooldown, **3–5 objectives**, deadline 30–**365 days**). **Anti-farming limit:** at most **3 active custom quests** + per-tier confirm cooldown (checked at confirmation only, persisted in `journal.customCooldowns`). |
 | Q12 | Weekly reset: Monday 00:00 local time (ISO week) |
-| Q13 | Great helm off by default; toggleable cosmetic in the Character tab (after face/hair model work ships) |
+| Q13 | Moot without a face/hair system: great helm stays an equippable item as in Phase 1 (no off-by-default cosmetic). |
+| M1 start | **Blocked until the RTX 4050 results are received and any required fixes are made.** |
 
 ### Gating items (not open design questions)
 
 | Item | What happens next |
 | --- | --- |
-| **Q10 — character assets** | I run the **M1-P** in-scene test with Quaternius CC0 characters and send side-by-side screenshots against the current knight. You then choose: adopt the pack (armour/animation re-fit), procedural face/hair on the existing knight, or supply your own licensed pack. **No character replacement before that.** If the automated Quaternius download is blocked, I will tell you exactly which free zip to drop into `.asset-cache/quaternius/`. |
-| **RTX 4050 results** | You run `docs/GPU_VERIFICATION.md` steps 2–4 and send `gpu-smoke.txt`, `gpu:check` output and the 7 screenshots. I fix any performance/visual problems **before M1** starts. |
-| **Q11 numbers** | Attribute gains (+3 Epic, +5 Legendary), tier cooldowns and the 3-active cap are my proposal, now in the plan; say so if you want different numbers. |
+| **RTX 4050 results** | You run `docs/GPU_VERIFICATION.md` steps 2–4 and send `gpu-smoke.txt`, `gpu:check` output and the 7 screenshots. **M1 does not start until these arrive**; I fix any performance/visual problems they reveal first. |
+| **Q11 custom-tier / anti-farm proposal** | Before M3 starts I re-send the §4.3 numbers (Epic 2,000 XP / +3, Legendary 5,000 XP / +5, ≥ 3 objectives each, Legendary deadlines up to 365 days, max 3 active custom quests, per-tier confirm cooldowns 7 d Epic / 30 d Legendary etc.) for your approval. No M3 code before that sign-off. |
+| **Q10 — character assets** | **Closed (rev 4): keep the current knight.** Quaternius rejected; M1-P spike removed from the production build. |
 
-**Approval status:** rev 3 approved with changes; **M0 done**; M1-P (spike) done and awaiting your Q10 decision; RTX 4050 fixes run before M1.
+**Approval status:** rev 4; **M0 done**; M1-P closed (keep the knight, spike removed from build); **M1 blocked on RTX 4050 results**; **M3 gated on §4.3 proposal approval**.

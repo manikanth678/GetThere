@@ -22,8 +22,6 @@ const int = (v: unknown, fallback: number, min: number, max: number) => Math.rou
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const str = (v: unknown, fallback: string, maxLen = 200) => (typeof v === 'string' ? v.slice(0, maxLen) : fallback);
 
-const PRESENTATIONS: Appearance['presentation'][] = ['feminine', 'masculine', 'androgynous'];
-const HAIR_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK_KEY_RE = /^\d{4}-W\d{2}$/;
 
@@ -34,13 +32,8 @@ export type ValidationResult =
 function parseAppearance(raw: unknown): Appearance {
   const a = isObj(raw) ? raw : {};
   return {
-    presentation: PRESENTATIONS.includes(a.presentation as Appearance['presentation']) ? (a.presentation as Appearance['presentation']) : DEFAULT_APPEARANCE.presentation,
-    skinTone: int(a.skinTone, DEFAULT_APPEARANCE.skinTone, 0, 4) as Appearance['skinTone'],
-    hair: typeof a.hair === 'string' && HAIR_RE.test(a.hair) ? a.hair : DEFAULT_APPEARANCE.hair,
-    hairColor: int(a.hairColor, DEFAULT_APPEARANCE.hairColor, 0, 4) as Appearance['hairColor'],
     cloak: int(a.cloak, DEFAULT_APPEARANCE.cloak, 0, 3) as Appearance['cloak'],
     patina: int(a.patina, DEFAULT_APPEARANCE.patina, 0, 1) as Appearance['patina'],
-    helm: bool(a.helm, DEFAULT_APPEARANCE.helm),
   };
 }
 

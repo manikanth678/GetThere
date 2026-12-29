@@ -21,18 +21,14 @@ export type ItemCategory = 'equipment' | 'relic' | 'quest';
 /** Quest instance kinds. Real-world quests (daily / weekly / custom) are self-reported and time-boxed. */
 export type QuestKind = 'main' | 'daily' | 'weekly' | 'custom';
 export type CustomTier = 'light' | 'standard' | 'ambitious' | 'great' | 'epic' | 'legendary';
-export type GenderPresentation = 'feminine' | 'masculine' | 'androgynous';
-
-/** Cosmetic character appearance chosen at creation (persisted; cosmetic only). */
+/**
+ * Cosmetic character appearance chosen at creation (persisted; cosmetic only).
+ * Q10 (rev 4): keep the current knight — no face/hair/gender system in Phase 2, so appearance is
+ * just the cloak dye and the armour patina.
+ */
 export interface Appearance {
-  presentation: GenderPresentation;
-  skinTone: 0 | 1 | 2 | 3 | 4;
-  hair: string;
-  hairColor: 0 | 1 | 2 | 3 | 4;
   cloak: 0 | 1 | 2 | 3;
   patina: 0 | 1;
-  /** Great helm visible (true) or off so face and hair show (false). */
-  helm: boolean;
 }
 
 export interface ItemDef {

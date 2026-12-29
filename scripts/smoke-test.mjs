@@ -410,7 +410,7 @@ try {
   const freshRes = await ev((fx) => window.__getthere.validateSave(fx), v1Fresh);
   const fd = freshRes.ok ? freshRes.data : null;
   check('v1 fresh save migrates to v2', !!fd && fd.version === 2, freshRes.ok ? freshRes.warnings.join(' ') : freshRes.error);
-  check('character preserved; xpTotal, createdAt and appearance defaults filled', !!fd && fd.character.name === 'Aeron' && fd.character.classId === 'scholar' && fd.character.level === 2 && fd.character.xp === 40 && fd.character.xpTotal === 190 && fd.character.createdAt === 1700000000000 && fd.character.appearance.presentation === 'masculine' && fd.character.appearance.hair === 'short' && fd.character.appearance.helm === true, fd ? `xpTotal=${fd.character.xpTotal} createdAt=${fd.character.createdAt}` : '');
+  check('character preserved; xpTotal, createdAt and appearance defaults filled', !!fd && fd.character.name === 'Aeron' && fd.character.classId === 'scholar' && fd.character.level === 2 && fd.character.xp === 40 && fd.character.xpTotal === 190 && fd.character.createdAt === 1700000000000 && fd.character.appearance.cloak === 0 && fd.character.appearance.patina === 0 && Object.keys(fd.character.appearance).length === 2, fd ? `xpTotal=${fd.character.xpTotal} createdAt=${fd.character.createdAt}` : '');
   check('quest, inventory and journal fields enriched', !!fd && fd.quests['first-ember'].kind === 'main' && fd.quests['first-ember'].category === 'strength' && fd.quests['first-ember'].status === 'available' && fd.inventory['great-helm'].count === 1 && fd.inventory['great-helm'].seen === true && fd.inventory['ember-sigil'].count === 0 && fd.journal.trackedQuestId === 'first-ember', fd ? JSON.stringify({ q: fd.quests['first-ember'], helm: fd.inventory['great-helm'], journal: fd.journal }) : '');
 
   const wrapRes = await ev((fx) => window.__getthere.validateSave({ app: 'getthere', version: 1, savedAt: 1700000002000, data: fx }), v1Fresh);
@@ -437,7 +437,7 @@ try {
   // v2 input, so this exercises the v2 sanitise path directly (no migration overwrite of `journal`).
   const nasty = {
     version: 2,
-    character: { name: '   ', classId: 'necromancer', level: 1, xp: 0, attributes: { strength: 99999, intelligence: -5, dexterity: 'x' }, health: 99999, maxHealth: 1, appearance: { presentation: 'robot', skinTone: 99, hair: 'not a hairstyle!', hairColor: -2, cloak: 9, patina: 'x', helm: 'yes' } },
+    character: { name: '   ', classId: 'necromancer', level: 1, xp: 0, attributes: { strength: 99999, intelligence: -5, dexterity: 'x' }, health: 99999, maxHealth: 1, appearance: { cloak: 9, patina: 'x', presentation: 'robot', hair: 'ignored' } },
     quests: { 'first-ember': { status: 'weird', objectives: { enter: 'yes', bogus: true }, optional: {}, rewardGranted: 'no' }, 'unknown-quest': { status: 'active', rewardGranted: true } },
     journal: { trackedQuestId: 'ghost-quest', dayKey: 'yesterday', weekKey: '2026-9', customCooldowns: { legendary: -5, epic: 1234.7, mythic: 50 } },
     inventory: { 'great-helm': { owned: true, equipped: true, count: 500, seen: 'nope' }, 'ember-sigil': { owned: false, equipped: true, count: 7 }, 'forged-item': { owned: true, equipped: true } },
@@ -445,7 +445,7 @@ try {
   };
   const nastyRes = await ev((fx) => window.__getthere.validateSave(fx), nasty);
   const nd = nastyRes.ok ? nastyRes.data : null;
-  check('character fields clamped / defaulted', !!nd && nd.character.classId === 'warrior' && nd.character.name === 'Wanderer' && nd.character.attributes.strength === 999 && nd.character.attributes.intelligence === 1 && nd.character.attributes.dexterity === 10 && nd.character.maxHealth === 100 && nd.character.health === 100 && nd.character.appearance.presentation === 'masculine' && nd.character.appearance.skinTone === 4 && nd.character.appearance.hair === 'short' && nd.character.appearance.hairColor === 0 && nd.character.appearance.cloak === 3 && nd.character.appearance.patina === 0 && nd.character.appearance.helm === true, nd ? JSON.stringify({ attributes: nd.character.attributes, appearance: nd.character.appearance }) : nastyRes.error);
+  check('character fields clamped / defaulted', !!nd && nd.character.classId === 'warrior' && nd.character.name === 'Wanderer' && nd.character.attributes.strength === 999 && nd.character.attributes.intelligence === 1 && nd.character.attributes.dexterity === 10 && nd.character.maxHealth === 100 && nd.character.health === 100 && nd.character.appearance.cloak === 3 && nd.character.appearance.patina === 0 && Object.keys(nd.character.appearance).length === 2, nd ? JSON.stringify({ attributes: nd.character.attributes, appearance: nd.character.appearance }) : nastyRes.error);
   check('invalid quest, journal, inventory and achievement entries sanitised', !!nd && nd.quests['first-ember'].status === 'available' && nd.quests['first-ember'].objectives.enter === false && !('bogus' in nd.quests['first-ember'].objectives) && !('unknown-quest' in nd.quests) && nd.journal.trackedQuestId === null && nd.journal.dayKey === '' && nd.journal.weekKey === '' && nd.journal.customCooldowns.legendary === undefined && nd.journal.customCooldowns.epic === 1235 && nd.journal.customCooldowns.mythic === undefined && nd.inventory['great-helm'].count === 99 && nd.inventory['ember-sigil'].equipped === false && nd.inventory['ember-sigil'].count === 0 && !('forged-item' in nd.inventory) && Object.keys(nd.achievements).join(',') === 'awakened', nd ? JSON.stringify({ quest: nd.quests['first-ember'], journal: nd.journal, sigil: nd.inventory['ember-sigil'], achievements: nd.achievements }) : '');
 
   const forcedRes = await ev(() => window.__getthere.validateSave({ version: 1, character: { name: 'Test', classId: 'warrior', level: 1, xp: 0, attributes: {}, health: 100, maxHealth: 100 }, quests: { 'first-ember': { status: 'completed', objectives: {}, optional: {}, rewardGranted: false } }, inventory: {}, achievements: {}, flags: {}, settings: {}, stats: {} }));
@@ -495,7 +495,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitReady();
   s = await state();
-  check('v1 primary save boots into a migrated v2 state', s.character.xpTotal === 500 && s.character.level === 3 && s.character.xp === 150 && s.character.createdAt > 0 && s.character.appearance?.presentation === 'masculine' && s.character.appearance?.helm === true && s.quests['first-ember'].kind === 'main' && s.journal?.trackedQuestId === 'first-ember', `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
+  check('v1 primary save boots into a migrated v2 state', s.character.xpTotal === 500 && s.character.level === 3 && s.character.xp === 150 && s.character.createdAt > 0 && s.character.appearance?.cloak === 0 && s.character.appearance?.patina === 0 && s.quests['first-ember'].kind === 'main' && s.journal?.trackedQuestId === 'first-ember', `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
   check('v1 quest progress, inventory and attributes survived migration', s.quest.status === 'completed' && s.quest.rewardGranted === true && s.character.attributes.strength === 13 && s.inventory['ember-sigil']?.owned === true && s.inventory['ember-sigil']?.count === 1 && s.inventory['ember-of-aetherion']?.count === 1 && s.inventory['title-warden']?.owned === true && !!s.achievements['first-ember']);
   const backup = await idbOp('get', 'primary-v1-backup');
   check('untouched v1 backup written before migration', backup?.id === 'primary-v1-backup' && backup?.version === 1 && backup?.data?.version === 1 && backup?.data?.character?.appearance === undefined && backup?.data?.quests?.['first-ember']?.status === 'completed' && backup?.data?.character?.level === 3, `version=${backup?.version}`);
@@ -507,12 +507,12 @@ try {
   await waitFrames(1);
   await ev(() => window.__getthere.save('manual'));
   const primaryMigrated = await idbOp('get', 'primary');
-  check('next save writes the migrated state as v2', primaryMigrated?.version === 2 && primaryMigrated?.data?.version === 2 && primaryMigrated?.data?.character?.xpTotal === 500 && !!primaryMigrated?.data?.journal && primaryMigrated?.data?.character?.appearance?.presentation === 'masculine' && primaryMigrated?.data?.quests?.['first-ember']?.status === 'completed' && primaryMigrated?.data?.quests?.['first-ember']?.rewardGranted === true && primaryMigrated?.data?.inventory?.['ember-sigil']?.count === 1, `record=${primaryMigrated?.version} data=${primaryMigrated?.data?.version}`);
+  check('next save writes the migrated state as v2', primaryMigrated?.version === 2 && primaryMigrated?.data?.version === 2 && primaryMigrated?.data?.character?.xpTotal === 500 && !!primaryMigrated?.data?.journal && primaryMigrated?.data?.character?.appearance?.cloak === 0 && primaryMigrated?.data?.quests?.['first-ember']?.status === 'completed' && primaryMigrated?.data?.quests?.['first-ember']?.rewardGranted === true && primaryMigrated?.data?.inventory?.['ember-sigil']?.count === 1, `record=${primaryMigrated?.version} data=${primaryMigrated?.data?.version}`);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitReady();
   s = await state();
-  check('v2 save reloads with the migrated character intact', s.character.level === 3 && s.character.xp === 150 && s.character.xpTotal === 500 && s.character.appearance?.helm === true && s.quest.status === 'completed' && s.quest.rewardGranted === true && s.inventory['ember-of-aetherion']?.count === 1, `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
+  check('v2 save reloads with the migrated character intact', s.character.level === 3 && s.character.xp === 150 && s.character.xpTotal === 500 && s.character.appearance?.cloak === 0 && s.quest.status === 'completed' && s.quest.rewardGranted === true && s.inventory['ember-of-aetherion']?.count === 1, `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
   await uiClick('[data-testid="btn-continue"]');
   await waitScreen('playing');
   await waitFrames(1);

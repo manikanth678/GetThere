@@ -15,15 +15,10 @@ import type {
 
 export const SAVE_VERSION = 2;
 
-/** Default look for saves migrated from v1 (helm on = the Phase 1 knight look) and new characters. */
+/** Default look for saves migrated from v1 and new characters: undyed cloak, worn steel patina. */
 export const DEFAULT_APPEARANCE: Appearance = {
-  presentation: 'masculine',
-  skinTone: 1,
-  hair: 'short',
-  hairColor: 0,
   cloak: 0,
   patina: 0,
-  helm: true,
 };
 
 export const HOUR_MS = 3_600_000;

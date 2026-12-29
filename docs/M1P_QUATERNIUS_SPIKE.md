@@ -1,6 +1,10 @@
 # M1-P — Quaternius in-scene test (evidence for the Q10 character decision)
 
-**Status:** spike complete; **awaiting your decision**. Nothing in normal gameplay changed — the test only mounts when the game is opened with `?spike=quaternius`, and the assets live under `public/assets/spike/quaternius/` (see `ASSETS.md` §6).
+**Status:** spike complete; **closed — Q10 decided (rev 4): keep the current knight.** The Quaternius pack is **not adopted**, no face/hair/gender system is built in Phase 2, and the spike has been **removed from the production build** (test component, `?spike=quaternius` hook, conversion/capture scripts and `public/assets/spike/quaternius/` GLBs are deleted from the repo). This document and the five screenshots in `screenshots/spike-quaternius/` are kept only as the archived evidence behind that decision; nothing here is loaded by the game.
+
+## Archived evidence (for reference only)
+
+The sections below describe the test as it was run before the decision. Commands such as `node scripts/spike-quaternius.mjs` no longer exist in the repo; the raw CC0 zips remain only in the git-ignored `.asset-cache/quaternius/`.
 
 ## What was tested
 
@@ -54,4 +58,4 @@ Scene cost of the spike page with both Quaternius figures + two hair pieces visi
 2. **Keep the current Wanderer:** stay with the procedural knight and add face/hair/gender presentation procedurally or find another licensed pack (you supply, or approve a search) — the current knight has no head under the helm, so face/hair work would mean building an original head/hair system.
 3. **Supply your own pack:** you provide a licensed rigged character matching the dark-fantasy tone; M1-P would be repeated with it.
 
-No option changes the M0 save schema: `Appearance` in schema v2 already stores presentation, skin tone, hair, hair colour, cloak dye and patina, and gender/hair are optional appearance fields independent of which mesh system is used.
+**Outcome (rev 4):** option 2 — keep the current Wanderer. Schema v2 `Appearance` was trimmed to match: it now stores only `cloak` (dye 0–3) and `patina` (0–1) — the fields M1 actually uses.
