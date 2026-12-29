@@ -1,6 +1,6 @@
-# GetThere — Phase 2 roadmap (DRAFT rev 2, awaiting approval)
+# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 in progress)
 
-**Status:** proposal only — no Phase 2 code has been written. Nothing here is built until you approve this revision.
+**Status:** approved with changes. **M0 (save schema v2 + migration harness) is being implemented.** M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
 
 **Scope:** character creation (including face, hair and gender presentation), levelling, quest journal with **real-world daily / weekly / custom quests** as its core, inventory and saves.
 
@@ -19,6 +19,17 @@
 | Q1, Q4, Q6, Q7, Q8, Q9 | — | Accepted as previously proposed (defaults kept). |
 
 Everything else from rev 1 (save-first design, milestones, slot saves, tests, zero-cost rule) is carried over.
+
+### Rev 3 — approved with changes
+
+| Item | Decision |
+| --- | --- |
+| **Q10 — character assets** | **Do not replace the knight yet.** First build a small test (**M1-P**) that puts the Quaternius character in the current scene and lighting and produces side-by-side screenshots against the current Wanderer. You decide after seeing them; armour re-fit and animation changes only happen after that. |
+| **Q11 — custom tiers** | Add **Epic (2,000 XP)** and **Legendary (5,000 XP)** custom tiers. Both require **at least 3 objectives**. Legendary deadlines may run up to **365 days**. Attribute gains and the anti-farming limit are proposed in §4.3 and are now part of the plan (change them if you prefer). |
+| **Q12** | Weekly reset = **Monday 00:00 local time** (ISO week). |
+| **Q13** | **Great helm off by default; toggleable cosmetic** in the Character tab (applies once the face/hair model work in M1 ships). |
+| **M0** | **Approved to start now.** |
+| **RTX 4050 results** | Any performance or visual problems they reveal are fixed **before M1** begins. |
 
 ---
 
@@ -58,7 +69,7 @@ Phase 1 has working single-instance versions of most systems; Phase 2 turns them
 ```ts
 type AttributeCategory = 'strength' | 'intelligence' | 'dexterity' | 'endurance' | 'wisdom';
 type QuestKind = 'main' | 'daily' | 'weekly' | 'custom';
-type CustomTier = 'light' | 'standard' | 'ambitious' | 'great';
+type CustomTier = 'light' | 'standard' | 'ambitious' | 'great' | 'epic' | 'legendary';
 
 interface QuestState {
   status: 'available' | 'active' | 'completed' | 'expired' | 'abandoned';
@@ -94,7 +105,10 @@ interface PersistedStateV2 {
     };
   };
   quests: Record<string, QuestState>;     // 'first-ember' + dynamic instance ids
-  journal: { trackedQuestId: string | null; dayKey: string; weekKey: string };
+  journal: {
+    trackedQuestId: string | null; dayKey: string; weekKey: string;
+    customCooldowns: Partial<Record<CustomTier, number>>;   // last confirmed time per custom tier (anti-farming, §4.3)
+  };
   inventory: Record<string, { owned: boolean; equipped: boolean; obtainedAt?: number; count: number; seen: boolean }>;
   // achievements, flags, settings, stats: unchanged (new achievement ids appended)
 }
@@ -116,7 +130,7 @@ interface PersistedStateV2 {
 | **Main** | *The First Ember* (in-world, unchanged mechanics) | At the Shrine of First Light | none | 500 XP, +1 Strength (category: Strength), items, title |
 | **Daily** | 5 curated templates, one per category | Automatically, every local day | End of the local day (next 00:00) | 100 XP, +1 to the template's category attribute |
 | **Weekly** | 5 curated templates, one per category | Automatically, every local week | Next Monday 00:00 local | 500 XP, +2 to the template's category attribute |
-| **Custom** | Written by the player | When created | Player-set deadline | Tier XP (50 / 100 / 250 / 500), +1 attribute (+2 for Great tier) |
+| **Custom** | Written by the player | When created | Player-set deadline (tier-dependent bounds) | Tier XP (50 → 5,000) and tier attribute gain (see §4.3) |
 
 **Category = the attribute raised.** Categories are Strength, Intelligence, Dexterity, Endurance and Wisdom (same icons/labels as the Character tab). Every completed quest raises the attribute matching its category through one generic `grantAttribute(category, amount)` call.
 
@@ -141,9 +155,24 @@ Five dailies and five weeklies, stored in `src/game/realworld.ts` as data (easy 
   - Title (3–60 characters) and optional one-line intention (≤ 120 characters).
   - Category: one of the five attributes.
   - Objectives: 1–5 steps, each 2–80 characters, each with a target count 1–20 (e.g. "Run — 3 times").
-  - Deadline: date + optional time, default 7 days ahead at 23:59 local; must be at least 1 hour and at most 90 days in the future.
-  - Tier: **Light** 50 XP · **Standard** 100 XP · **Ambitious** 250 XP · **Great** 500 XP (+2 attribute instead of +1). Tier is chosen by the player; the reward is recomputed from the tier id on load, never trusted from the save file.
-- **Lifecycle:** `active` → (all objectives complete + player confirms) → `completed`; deadline passes → `expired` (no reward); player may `abandon` an active quest → `abandoned` (no reward). No editing after creation in Phase 2 (abandon and recreate — keeps rewards unambiguous). No limit on concurrent custom quests beyond validation caps (suggested 20 active).
+  - Tier: chosen by the player; the reward is recomputed from the tier id on load, never trusted from the save file. Tier also constrains the form (objectives, deadline):
+
+| Tier | XP | Attribute gain | Objectives | Deadline window (local time) | Confirm cooldown |
+| --- | --- | --- | --- | --- | --- |
+| Light | 50 | +1 | 1–5 | 1 hour – 90 days | 24 hours |
+| Standard | 100 | +1 | 1–5 | 1 hour – 90 days | 24 hours |
+| Ambitious | 250 | +1 | 1–5 | 1 hour – 90 days | 24 hours |
+| Great | 500 | +2 | 1–5 | 1 hour – 90 days | 3 days |
+| **Epic** | **2,000** | **+3** | **3–5** | **at least 7 days**, at most 90 days | **7 days** |
+| **Legendary** | **5,000** | **+5** | **3–5** | **at least 30 days**, at most **365 days** | **30 days** |
+
+  - Deadline default: 7 days ahead at 23:59 local (Epic/Legendary default to their minimum: 7 / 30 days). The form shows the valid range for the selected tier and rejects out-of-range dates with an inline reason.
+  - **Anti-farming limit (simple, enforced in the store):**
+    1. **Active cap:** at most **3 active custom quests** at any time (creating a fourth is refused until one is completed or abandoned). Daily/weekly quests do not count.
+    2. **Tier cooldown:** after confirming a custom quest of a tier, the next custom quest of the *same tier* cannot be confirmed until the cooldown above has elapsed (`journal.customCooldowns[tier]`, persisted; shown in the form and detail view as "Next Epic reward available in 5d 3h"). Lower tiers have their own cooldowns, so a player cannot farm Legendary rewards by writing short quests: Legendary pays at most once per 30 days, Epic at most once per 7 days.
+    3. **Tier shape:** Epic and Legendary require 3–5 objectives and a real time horizon (≥ 7 / ≥ 30 days).
+    Cooldown is checked at confirmation time only (not at creation), so the player can draft ahead; an elapsed cooldown simply unlocks the next confirm. This is a local honour system — the limits prevent accidental and trivial farming, not deliberate save editing.
+- **Lifecycle:** `active` → (all objectives complete + player confirms, cooldown elapsed) → `completed`; deadline passes → `expired` (no reward); player may `abandon` an active quest → `abandoned` (no reward). No editing after creation in Phase 2 (abandon and recreate — keeps rewards unambiguous).
 - **History:** completed, expired and abandoned custom quests stay in the journal (capped at the 100 most recent terminal entries) with their ticks, timestamps and optional note.
 
 ### 4.4 User confirmation and "no duplicate rewards"
@@ -151,10 +180,10 @@ Five dailies and five weeklies, stored in `src/game/realworld.ts` as data (easy 
 1. The player ticks objectives (progress is saved immediately; ticking never grants a reward).
 2. Once **all** objectives of a real-world quest are complete, **Confirm completion** becomes enabled. Pressing it opens a confirmation dialog: quest title, category, what will be granted (XP + attribute), and "I have truly finished this" / Cancel.
 3. Confirming calls one store action, `confirmRealWorldQuest(id)`, which:
-   - rejects unless `status === 'active'`, all counters are at target, `now <= deadlineAt`, and `rewardGranted === false` (returns `{ ok: false, reason }` otherwise);
+   - rejects unless `status === 'active'`, all counters are at target, `now <= deadlineAt`, `rewardGranted === false`, and (for custom quests) the tier cooldown has elapsed (returns `{ ok: false, reason }` otherwise);
    - pays XP once through `grantXp(xp, 'quest')` (levels may increase → +10 max HP each, full heal);
    - pays the attribute once through `grantAttribute(category, amount)`;
-   - sets `status: 'completed'`, `completedAt: now`, `rewardGranted: true` atomically in one store update;
+   - sets `status: 'completed'`, `completedAt: now`, `rewardGranted: true` atomically in one store update (and, for custom quests, `journal.customCooldowns[tier] = now`);
    - returns a reward summary for the existing reward/cinematic UI.
 4. **Guards against duplicates:**
    - `rewardGranted` + `status` are persisted; a second confirm (UI double-click, debug call, reload, re-import) returns `{ ok: false }`.
@@ -203,7 +232,18 @@ Order: **M0 → M1 → M2 → M3 → M4 → M5 → M6.** Each milestone ships on
 - Fixtures for v1 (fresh, mid-quest, completed/rewarded, corrupted, export wrapper) migrated and asserted in the smoke test.
 - **Done when:** a Phase 1 save loads unchanged, completes *The First Ember* and reloads under v2.
 
-### M1 — Character creation + face, hair and gender presentation  *(~3–3.5 days)*
+### M1-P — Quaternius in-scene test (pre-M1 spike, no game changes)  *(~0.5 day, before M1)*
+
+Per your Q10 decision, the knight is **not** replaced yet. This spike only gathers evidence:
+
+1. Fetch the CC0 Quaternius Universal Base Characters (Standard) — one or two bases (e.g. Regular feminine + Regular masculine) and a couple of hairstyles — and convert them to optimised GLB in `public/assets/spike/` (not referenced by the game; documented in `ASSETS.md` if kept).
+2. A throwaway test route / debug flag (e.g. `?spike=quaternius`) that places the Quaternius character on the pilgrim path at the spawn/close-up position, in the **current scene, lighting, fog, post-processing and camera** (same sun, HDRI, N8AO, bloom, grade, ACES, vignette as the game), next to the current Wanderer.
+3. Capture **side-by-side screenshots** at 1440×900: (a) close-up of both characters under the same light, (b) full-body on the path with the chapel and monument behind, (c) one shot in the sanctuary interior light. Also note the triangle/texture cost and any z-fighting/shadow/material issues.
+4. Send you the images and the honest assessment (style fit, lighting response, proportions vs. the armour set). **No armour re-fit, no animation replacement, no character swap** until you decide.
+
+If the Quaternius download is blocked by the site's email/checkout flow, I will say so and ask you to drop the free zip into `.asset-cache/quaternius/` — that is the only external step.
+
+### M1 — Character creation + face, hair and gender presentation  *(~3–3.5 days, starts after M1-P decision and RTX 4050 fixes)*
 
 **Flow:** Title → *Begin New Journey* → **Character Creation** → Confirm → existing opening cinematic → gameplay. Continue skips creation.
 
@@ -221,7 +261,7 @@ Order: **M0 → M1 → M2 → M3 → M4 → M5 → M6.** Each milestone ships on
 
 #### Character assets — feasibility, what exists, what is missing
 
-**Verdict: practical, but it replaces the Wanderer's body and animation rig rather than adding parts to the current one.** The current character is a closed-helm knight assembled from primitives with procedural animation — there is no head, face or skeleton to attach hair to, and no CC0 face/hair meshes exist that are built for that primitive body. The realistic route is to adopt an existing CC0 rigged character pack and re-fit the armour to it.
+**Verdict: practical, but it replaces the Wanderer's body and animation rig rather than adding parts to the current one — which is exactly why M1-P tests it in-scene first (Q10).** The current character is a closed-helm knight assembled from primitives with procedural animation — there is no head, face or skeleton to attach hair to, and no CC0 face/hair meshes exist that are built for that primitive body. The realistic route is to adopt an existing CC0 rigged character pack and re-fit the armour to it, pending your decision on the M1-P screenshots.
 
 *Available (free, CC0, redistributable in this repo, listed in `ASSETS.md` on adoption):*
 
@@ -260,7 +300,7 @@ Core of Phase 2's quest work — full spec in §4.
 
 1. **Quest engine:** generic `acceptQuest(id)`, `completeObjective(id, objectiveId)` (in-world), `tickObjective(id, objectiveId, delta)`, `confirmQuest(id)` (main → shrine path), `confirmRealWorldQuest(id)`, `abandonQuest(id)`, `trackQuest(id)`, `rolloverJournal(now)`; all quest actions call `rolloverJournal()` first.
 2. **Templates & period math** (`src/game/realworld.ts`): 5 daily + 5 weekly templates, `dayKeyOf(date)`, `weekKeyOf(date)`, `deadlineFor(kind, now)`, tier table, instance factory (`daily:<templateId>:<dayKey>`, `weekly:<templateId>:<weekKey>`, `custom:<id>`).
-3. **Custom quests:** validation, creation, ticking, deadline expiry, abandon, history; reward derived from tier/template on every load.
+3. **Custom quests:** validation (including Epic/Legendary ≥ 3 objectives, deadline windows, Legendary max 365 days), creation, ticking, deadline expiry, abandon, history; reward derived from tier/template on every load; active cap of 3; per-tier confirm cooldowns (`journal.customCooldowns`).
 4. **Journal UI:** sections/filters, list + detail, tick/counter controls, confirm dialog, abandon, countdowns, New Quest form, history, empty states; *The First Ember* detail preserved.
 5. **HUD tracker:** any tracked quest kind, progress and deadline chip.
 6. **Rollover scheduling:** after hydration, on focus/visibility, every 60 s, and inside quest actions; idempotent.
@@ -270,7 +310,8 @@ Core of Phase 2's quest work — full spec in §4.
    - ticking never grants XP/attributes; incomplete confirm rejected with a reason; complete confirm pays 100/500 XP and +1/+2 to the matching attribute exactly once;
    - second confirm (UI and store) rejected; failed confirm pays nothing; expired quest rejected even if fully ticked;
    - advancing `now` past local midnight expires yesterday's unfinished dailies, creates a fresh set with new ids, leaves weeklies alone; advancing past Monday 00:00 resets weeklies; rollover twice is idempotent; moving the clock back to a completed period does not recreate or re-pay it;
-   - custom quest validation (title/objective/deadline/tier bounds), creation, completion, expiry, abandon, history cap;
+   - custom quest validation (title/objective/deadline/tier bounds, Epic + Legendary need ≥ 3 objectives, Legendary deadline up to 365 days), creation, completion, expiry, abandon, history cap;
+   - anti-farming: a 4th active custom quest is refused; after confirming a tier, a second quest of the same tier is refused with the remaining cooldown; it succeeds once `now` passes the cooldown (24 h / 3 d / 7 d / 30 d); other tiers are unaffected; cooldown survives reload; Epic pays +3 and Legendary +5 to their category attribute;
    - tracking persists across reload; HUD tracker follows it; legacy *The First Ember* checks all still pass.
 
 ### M4 — Inventory  *(~1 day)*
@@ -316,15 +357,16 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 
 | Milestone | Estimate | Depends on | Ships something playable on its own? |
 | --- | --- | --- | --- |
-| M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) |
-| M1 Creation + face/hair/presentation (CC0 pack) | 3–3.5 days | M0 | Yes — create any Calling with visible face/hair; new rig |
+| M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) — **approved, in progress** |
+| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 |
+| M1 Creation + face/hair/presentation (per Q10 decision) | 3–3.5 days | M0, M1-P decision, RTX 4050 fixes | Yes — create any Calling; visible face/hair if pack adopted; new rig only if approved |
 | M2 Levelling & quest-driven attributes | 0.75 day | M1, M0 | Yes — level-up HP and attribute grants |
 | M3 Real-world quests & journal | 3 days | M2, M0 | Yes — daily/weekly/custom quests, resets, history |
 | M4 Inventory | 1 day | M0 | Yes — filters, detail, counts, NEW markers |
 | M5 Save slots & metadata | 1 day | M0, M1 | Yes — 3 characters + autosave |
 | M6 QA, docs, sign-off | 1 day | all | Release candidate |
 
-**Total ≈ 10.25–10.75 working days** (about two working weeks). Committed locally per milestone; nothing pushed.
+**Total ≈ 10.75–11.25 working days** including the 0.5-day M1-P spike (about two working weeks). Committed locally per milestone; nothing pushed.
 
 ---
 
@@ -382,10 +424,10 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 
 ## 10. Acceptance criteria for Phase 2 (release candidate)
 
-1. A new player creates a named character of any Calling with a valid attribute spread (Q1: spread + 4 free points, min 8 / max 16), and chooses gender presentation, skin tone, hair, hair colour, cloak dye and patina; the character is visible with face and hair in-game and in the close-up screenshot; all choices survive reload.
+1. A new player creates a named character of any Calling with a valid attribute spread (Q1: spread + 4 free points, min 8 / max 16), and chooses cloak dye and patina (extras) plus, per the Q10 decision and M1-P, gender presentation, skin tone, hair and hair colour; chosen appearance is visible in-game and survives reload.
 2. Levels add max HP (+10 per level, full heal) and nothing else; the only way attributes increase is completing a quest, which raises the attribute matching the quest's category by the specified amount; *The First Ember* still pays level 3 / 150 XP / Strength +1 / items / title exactly once.
 3. Daily and weekly quests appear automatically each local day / ISO week (Monday 00:00), show category, objectives, deadline and rewards, expire at their deadline, reset into fresh instances, and pay out only after the player confirms a fully completed quest — never twice, never for expired quests, never retroactively after missed periods.
-4. Custom quests can be created with title, category, objectives, deadline and tier; they can be ticked, confirmed, abandoned, expire correctly, and are kept in history; creating/ticking/confirming never pays twice.
+4. Custom quests can be created with title, category, objectives, deadline and tier from Light to Legendary (Epic and Legendary require ≥ 3 objectives; Legendary deadlines up to 365 days); they can be ticked, confirmed, abandoned, expire correctly and are kept in history; at most 3 are active; per-tier confirm cooldowns (24 h / 3 d / 7 d / 30 d) and the single-payment guards are enforced; creating, ticking or confirming never pays twice.
 5. The journal lists, filters, tracks and details main, daily, weekly and custom quests; the HUD tracker follows the tracked quest for any kind and persists across reload.
 6. Inventory supports filters, detail/compare, equip/unequip, counts and NEW markers, all persisted and validated; no economy.
 7. Autosave + 3 character slots: create, play, switch, export, import into a slot, delete, reload with full isolation; v1 saves migrate without data loss.
@@ -409,14 +451,16 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | Q7 | No renaming after creation |
 | Q8 | No consumables/economy in Phase 2 |
 | Q9 | Add `level-5` and `level-10` achievements |
+| Q11 | Reward schedule: daily 100 XP / +1 · weekly 500 XP / +2 · weekly reset Monday 00:00 local (Q12). Custom: Light 50 / +1 (24 h cooldown) · Standard 100 / +1 (24 h) · Ambitious 250 / +1 (24 h) · Great 500 / +2 (3 d) · **Epic 2,000 / +3 (7 d, ≥ 3 objectives, deadline ≥ 7 d)** · **Legendary 5,000 / +5 (30 d, ≥ 3 objectives, deadline 30–365 d)**. Anti-farming: max 3 active custom quests + per-tier confirm cooldown. |
+| Q12 | Weekly reset: Monday 00:00 local time (ISO week) |
+| Q13 | Great helm off by default; toggleable cosmetic in the Character tab (after face/hair model work ships) |
 
-### Still to confirm (proposed defaults in **bold**)
+### Gating items (not open design questions)
 
-| # | Question | Options (default first) | Why |
-| --- | --- | --- | --- |
-| **Q10** | Character assets for face / hair / gender presentation | **Adopt Quaternius Universal Base Characters + Universal Animation Library (both CC0)** and re-fit the armour; accept the stylised look and rig change (see §5 M1). Alternatives: procedural face/hair on the current knight (no external assets, limited realism), or you supply a licensed pack | Decides M1's model work; if automatic download from quaternius.com/itch.io is blocked, you'd drop two free zips into `.asset-cache/quaternius/` |
-| **Q11** | Reward schedule | **Daily 100 XP / +1 · Weekly 500 XP / +2 · Custom Light 50 / +1, Standard 100 / +1, Ambitious 250 / +1, Great 500 / +2** (all constants in one table) | Balance of levelling speed vs. effort; easy to tune later |
-| **Q12** | Weekly reset boundary | **Monday 00:00 local time** (ISO week) | Affects `weekKey`, deadlines and tests |
-| **Q13** | Great helm vs. visible face/hair | **Helm off by default; "Warden's Great Helm" becomes a toggleable cosmetic** in the Character tab | Face/hair are pointless if the helm always covers them |
+| Item | What happens next |
+| --- | --- |
+| **Q10 — character assets** | I run the **M1-P** in-scene test with Quaternius CC0 characters and send side-by-side screenshots against the current knight. You then choose: adopt the pack (armour/animation re-fit), procedural face/hair on the existing knight, or supply your own licensed pack. **No character replacement before that.** If the automated Quaternius download is blocked, I will tell you exactly which free zip to drop into `.asset-cache/quaternius/`. |
+| **RTX 4050 results** | You run `docs/GPU_VERIFICATION.md` steps 2–4 and send `gpu-smoke.txt`, `gpu:check` output and the 7 screenshots. I fix any performance/visual problems **before M1** starts. |
+| **Q11 numbers** | Attribute gains (+3 Epic, +5 Legendary), tier cooldowns and the 3-active cap are my proposal, now in the plan; say so if you want different numbers. |
 
-**Approval:** reply "approved" (the bold defaults above are used) or list the changes you want. I will not write any Phase 2 code until you approve this rev 2.
+**Approval status:** rev 3 approved with changes; **M0 in progress**; M1-P (spike) and RTX 4050 fixes run before M1.
