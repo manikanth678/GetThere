@@ -20,11 +20,12 @@ On Linux, if `npm install` hits the npm optional-dependency bug (`Cannot find na
 ### Test & capture scripts
 
 ```bash
-npm run test:smoke -- --fps 15   # 70 end-to-end checks + rAF benchmark on High and Low
-npm run capture                  # writes screenshots/*.png from the production build
+npm run gpu:check -- --gpu        # confirm Chromium really renders on the hardware GPU
+npm run test:smoke -- --fps 15    # 70 end-to-end checks + rAF benchmark on High and Low
+npm run capture                   # writes screenshots/*.png from the production build
 ```
 
-Both scripts drive a headless Chromium through `window.__getthere` (a debug bridge exposing only the same runtime and store actions the UI uses) and automatically add SwiftShader flags so they run without a GPU. Set `CHROME_PATH` if Chromium is not at the default Playwright cache location.
+All three scripts drive a headless Chromium through `window.__getthere` (a debug bridge exposing only the same runtime and store actions the UI uses) and share one launcher (`scripts/browser.mjs`). By default they **use the hardware GPU when Chromium can provide one** and only fall back to SwiftShader (software WebGL) when they cannot; the detected WebGL renderer is printed at startup. `--gpu` requires a real GPU (exits 1 instead of falling back) and `--swiftshader` forces software rendering. `CHROME_PATH` selects the browser executable; `GETTHERE_CHROME_ARGS` appends extra Chromium flags. See [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md) for the RTX 4050 verification steps.
 
 ---
 
@@ -101,8 +102,13 @@ src/
 scripts/
   fetch-assets.mjs        downloads CC0 Poly Haven sources into .asset-cache/
   optimize-assets.mjs     WebP textures + optimised GLB output in public/assets/
+  browser.mjs             shared Chromium launcher: hardware GPU first, SwiftShader fallback
+  gpu-check.mjs           fast check that Chromium really uses the hardware GPU
   capture.mjs             acceptance screenshots
   smoke-test.mjs          end-to-end gameplay/persistence/UI/FPS checks
+docs/
+  GPU_VERIFICATION.md     step-by-step real-GPU smoke test / capture guide (RTX 4050)
+  PHASE2_ROADMAP.md       Phase 2 plan: character creation, levelling, journal, inventory, saves
 public/assets/            runtime HDRI, textures and models (see ASSETS.md)
 screenshots/              acceptance and UI screenshots
 ```
@@ -126,13 +132,13 @@ The development and test machine for Phase 1 has **no GPU**: headless Chromium f
 | High | 0.42 fps (5 frames in 12.0 s; 1280×800, title view) | 172 geometries / 129 textures / 44 shader programs |
 | Low | 0.75 fps (9 frames in 12.0 s; 1280×800, title view) | 181 geometries / 122 textures / 67 shader programs |
 
-Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometries, textures, shader programs). Draw-call and triangle counts are not reported by the probe.
+Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometries, textures, shader programs). Draw-call and triangle counts are not reported by the probe. On CPU rendering the FPS depends heavily on machine load: across repeated SwiftShader runs the same build measured High 0.42–0.83 fps and Low 0.75–1.42 fps (the table above is one representative run).
 
 What this means:
 
-- On SwiftShader every frame of the title view takes roughly 2–4 seconds; the smoke test and captures therefore rely on `simulate()` and frame-count waits rather than wall-clock waits.
+- On SwiftShader every frame of the title view takes roughly 0.7–2.5 seconds; the smoke test and captures therefore rely on `simulate()` and frame-count waits rather than wall-clock waits.
 - The scene is deliberately budgeted for integrated and mid-range GPUs: one instanced grass mesh, merged static geometry, one shadow-casting directional light on High, 12 texture sets, 9 optimised GLBs, no real-time reflections or screen-space reflections, no per-frame allocations in the heavy loops.
-- To measure on real hardware, run `CHROME_PATH=/path/to/chrome npm run test:smoke -- --fps 20` on the target machine; the script prints average FPS and renderer counters for both presets.
+- **To measure on real hardware** (the RTX 4050 pass is still pending as of this commit): run `npm run gpu:check -- --gpu` to confirm Chromium is on the GPU, then `npm run test:smoke -- --fps 20 --gpu` and `npm run capture -- --gpu`. The scripts now use the hardware GPU automatically and `--gpu` makes any silent SwiftShader fallback fail loudly. Exact steps, expected output and what to send back are in [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md).
 
 ---
 
@@ -148,7 +154,7 @@ The project has no paid dependencies, no metered APIs, no AI calls and no server
 
 ## Known limitations (Phase 1)
 
-- **No real-GPU performance numbers.** Only software-WebGL measurements exist (see above); visual tuning was judged from SwiftShader renders. GPU timings, fan noise and 1080p/1440p scaling on an RTX 4050-class machine remain to be checked.
+- **No real-GPU performance numbers yet.** Only software-WebGL measurements exist (see above); visual tuning was judged from SwiftShader renders. The GPU-first launcher, strict `--gpu` check and `docs/GPU_VERIFICATION.md` are ready, but the RTX 4050 run (FPS, screenshots, fan noise, 1080p/1440p scaling) is still to be performed and sent back.
 - **Textures use WebP, not KTX2.** Practical, sharp and GPU-decodable on every browser, but compressed GPU textures (KTX2/Basis) would cut VRAM and upload time; the pipeline is prepared (`ktx2-encoder`) but not wired into the runtime loader.
 - **Character animation is procedural**, not skeletal: the Wanderer is assembled from primitives and animated in code (walk/run cycles, bob, arm swing, cloak wind, jump pose). It reads clearly in motion but is stylised and blocky up close; there are no authored animation clips, blend trees or facial animation. The great helm face is a static visor.
 - **Partial collision coverage.** Terrain, chapel shell and floors, doors/gate posts, shrine, braziers, checkpoint fire pit, statue pedestal and major ruins are solid. Graveyard headstones, some low rubble, the ruined cloister and the far watchtower are visual only — the character can pass through those pieces. The plateau edge is guarded by steep slopes and low invisible limits rather than a visible fence everywhere.

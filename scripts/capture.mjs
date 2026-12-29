@@ -4,15 +4,18 @@
 //   node scripts/capture.mjs                 # all shots
 //   node scripts/capture.mjs vista closeup   # only the named shots
 //
-// Requires a production build in dist/ (`npm run build`). Uses headless Chromium with SwiftShader
-// so it also works on machines without a GPU (expect ~10–20 s per rendered frame there).
-// Environment overrides: CHROME_PATH, PORT (default 4178), CAPTURE_OUT (default ./screenshots).
+// Requires a production build in dist/ (`npm run build`).
+// Rendering: uses the hardware GPU when Chromium can provide one; otherwise relaunches on
+// SwiftShader (expect ~10–20 s per rendered frame there). `--gpu` requires a real GPU and
+// `--swiftshader` forces software rendering. See docs/GPU_VERIFICATION.md.
+// Environment overrides: CHROME_PATH, PORT (default 4178), CAPTURE_OUT (default ./screenshots),
+// GETTHERE_CHROME_ARGS (extra Chromium flags), GETTHERE_SOFTWARE_RENDERING=1.
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { launchGameBrowser, describeGpu } from './browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(ROOT, 'package.json'));
@@ -22,26 +25,6 @@ const PORT = Number(process.env.PORT || 4178);
 const OUT = path.resolve(ROOT, process.env.CAPTURE_OUT || 'screenshots');
 const only = new Set(process.argv.slice(2).filter((a) => !a.startsWith('--')));
 const want = (name) => only.size === 0 || only.has(name);
-
-function findChrome() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-    path.join(os.homedir(), '.cache/ms-playwright/chromium-1140/chrome-linux/chrome'),
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].filter(Boolean);
-  for (const c of candidates) if (fs.existsSync(c)) return c;
-  try {
-    const p = chromium.executablePath();
-    if (p && fs.existsSync(p)) return p;
-  } catch {
-    /* ignore */
-  }
-  throw new Error('No Chromium binary found. Set CHROME_PATH to a Chrome/Chromium executable.');
-}
 
 if (!fs.existsSync(path.join(ROOT, 'dist/index.html'))) {
   console.log('dist/ missing — running production build first…');
@@ -66,11 +49,10 @@ await new Promise((resolve, reject) => {
 let browser;
 let exitCode = 0;
 try {
-  browser = await chromium.launch({
-    executablePath: findChrome(),
-    headless: true,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage', '--no-sandbox', '--window-size=1440,900'],
-  });
+  const launched = await launchGameBrowser(chromium, { headless: true });
+  browser = launched.browser;
+  const gpu = launched.gpu;
+  console.log(`Renderer:${gpu.software ? ' SOFTWARE' : ' HARDWARE'}\n${describeGpu(gpu)}`);
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -81,6 +63,14 @@ try {
   async function waitFrames(n, timeout = 180000) {
     const f0 = await ev(() => window.__getthere.getState().frame);
     await page.waitForFunction(([f, k]) => window.__getthere.getState().frame >= f + k, [f0, n], { timeout, polling: 300 });
+  }
+  /** GSAP-animated buttons may never pass Playwright's "stable" check on very slow software WebGL. */
+  async function click(sel) {
+    try {
+      await page.click(sel, { timeout: 8000 });
+    } catch {
+      await page.click(sel, { force: true, timeout: 10000 });
+    }
   }
   async function shot(file, frames = 3) {
     await waitFrames(frames);
@@ -97,7 +87,7 @@ try {
   if (want('title')) await shot('04-title.png', 3);
 
   if (want('opening') || want('vista') || want('sanctuary') || want('closeup') || want('hud') || want('dialog')) {
-    await page.click('[data-testid="btn-start"]');
+    await click('[data-testid="btn-start"]');
     await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 15000 });
     await page.waitForTimeout(900);
     if (want('opening')) {

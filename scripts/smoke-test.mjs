@@ -8,14 +8,18 @@
 // the in-game debug bridge (window.__getthere — the same runtime + store actions the UI calls) and
 // checks the acceptance criteria. Exit code 0 = every check passed.
 //
-// Environment overrides: CHROME_PATH (Chromium/Chrome binary), PORT (preview port, default 4179).
-// Headless machines without a GPU need SwiftShader flags, which are added automatically.
+// Rendering: the hardware GPU is used automatically when Chromium can provide one; otherwise the
+// script relaunches on SwiftShader (software WebGL). `--gpu` requires a real GPU (fails instead of
+// falling back) and `--swiftshader` forces software rendering. See docs/GPU_VERIFICATION.md.
+// Environment overrides: CHROME_PATH (Chromium/Chrome binary), PORT (preview port, default 4179),
+// GETTHERE_CHROME_ARGS (extra Chromium flags), GETTHERE_SOFTWARE_RENDERING=1 (same as --swiftshader).
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { launchGameBrowser, describeGpu } from './browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(ROOT, 'package.json'));
@@ -25,26 +29,6 @@ const PORT = Number(process.env.PORT || 4179);
 const URL = `http://localhost:${PORT}/`;
 const FPS_INDEX = process.argv.indexOf('--fps');
 const FPS_SECONDS = FPS_INDEX >= 0 ? Number(process.argv[FPS_INDEX + 1] || 12) : 0;
-
-function findChrome() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-    path.join(os.homedir(), '.cache/ms-playwright/chromium-1140/chrome-linux/chrome'),
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].filter(Boolean);
-  for (const c of candidates) if (fs.existsSync(c)) return c;
-  try {
-    const p = chromium.executablePath();
-    if (p && fs.existsSync(p)) return p;
-  } catch {
-    /* playwright browser not downloaded */
-  }
-  throw new Error('No Chromium binary found. Set CHROME_PATH to a Chrome/Chromium executable.');
-}
 
 let passed = 0;
 const failures = [];
@@ -83,11 +67,10 @@ let exitCode = 0;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'getthere-smoke-'));
 
 try {
-  browser = await chromium.launch({
-    executablePath: findChrome(),
-    headless: true,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage', '--no-sandbox'],
-  });
+  const launched = await launchGameBrowser(chromium, { headless: true });
+  browser = launched.browser;
+  const gpu = launched.gpu;
+  console.log(`Renderer:${gpu.software ? ' SOFTWARE' : ' HARDWARE'}\n${describeGpu(gpu)}`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
@@ -131,23 +114,15 @@ try {
   const t0 = Date.now();
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
   await waitReady();
-  console.log(`  world ready in ${((Date.now() - t0) / 1000).toFixed(1)} s (software WebGL, no GPU)`);
+  console.log(`  world ready in ${((Date.now() - t0) / 1000).toFixed(1)} s (${gpu.software ? 'software WebGL' : 'hardware GPU'})`);
   let s = await state();
   check('boots to title screen', s.screen === 'title', `screen=${s.screen}`);
   check('title screen rendered', await page.isVisible('[data-testid="title-screen"]'));
   check('fresh profile offers Begin New Journey', await page.isVisible('[data-testid="btn-start"]'));
-  const webgl = await ev(() => {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2');
-    if (!gl) return null;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'webgl2';
-  });
-  console.log(`  WebGL renderer: ${webgl}`);
 
   // ------------------------------------------------------------------ optional FPS benchmark
   if (FPS_SECONDS > 0) {
-    console.log(`\n[FPS] Measuring rAF frame rate (${FPS_SECONDS}s per quality preset, title view)`);
+    console.log(`\n[FPS] Measuring rAF frame rate (${FPS_SECONDS}s per quality preset, title view${gpu.software ? '' : '; rAF is vsync-capped at the display refresh rate'})`);
     for (const q of ['high', 'low']) {
       await ev((qq) => window.__getthere.setQuality(qq), q);
       await waitFrames(2);
