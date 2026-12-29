@@ -106,11 +106,14 @@ scripts/
   gpu-check.mjs           fast check that Chromium really uses the hardware GPU
   capture.mjs             acceptance screenshots
   smoke-test.mjs          end-to-end gameplay/persistence/UI/FPS checks
+  spike-quaternius-assets.mjs  M1-P spike only: Quaternius GLB conversion into public/assets/spike/
+  spike-quaternius.mjs    M1-P spike only: side-by-side comparison screenshots (?spike=quaternius)
 docs/
   GPU_VERIFICATION.md     step-by-step real-GPU smoke test / capture guide (RTX 4050)
   PHASE2_ROADMAP.md       Phase 2 plan: character creation, levelling, journal, inventory, saves
-public/assets/            runtime HDRI, textures and models (see ASSETS.md)
-screenshots/              acceptance and UI screenshots
+  M1P_QUATERNIUS_SPIKE.md M1-P character-asset test: screenshots, cost, honest assessment (Q10)
+public/assets/            runtime HDRI, textures and models (see ASSETS.md); spike/ is test-only
+screenshots/              acceptance and UI screenshots; spike-quaternius/ is M1-P evidence
 ```
 
 ### Architecture notes

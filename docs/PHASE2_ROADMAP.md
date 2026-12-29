@@ -1,6 +1,6 @@
-# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 done, M1-P in progress)
+# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 done, M1-P complete, awaiting Q10 decision)
 
-**Status:** approved with changes. **M0 (save schema v2 + migration harness) is done** (88 smoke checks green). **M1-P (Quaternius in-scene test) is in progress.** M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
+**Status:** approved with changes. **M0 (save schema v2 + migration harness) is done** (88 smoke checks green). **M1-P (Quaternius in-scene test) is complete** — screenshots and assessment are in [`M1P_QUATERNIUS_SPIKE.md`](./M1P_QUATERNIUS_SPIKE.md) and `screenshots/spike-quaternius/`. M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
 
 **Scope:** character creation (including face, hair and gender presentation), levelling, quest journal with **real-world daily / weekly / custom quests** as its core, inventory and saves.
 
@@ -358,7 +358,7 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | Milestone | Estimate | Depends on | Ships something playable on its own? |
 | --- | --- | --- | --- |
 | M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) — **done** |
-| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 — **in progress** |
+| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 — **done, awaiting your decision** |
 | M1 Creation + face/hair/presentation (per Q10 decision) | 3–3.5 days | M0, M1-P decision, RTX 4050 fixes | Yes — create any Calling; visible face/hair if pack adopted; new rig only if approved |
 | M2 Levelling & quest-driven attributes | 0.75 day | M1, M0 | Yes — level-up HP and attribute grants |
 | M3 Real-world quests & journal | 3 days | M2, M0 | Yes — daily/weekly/custom quests, resets, history |
@@ -463,4 +463,4 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | **RTX 4050 results** | You run `docs/GPU_VERIFICATION.md` steps 2–4 and send `gpu-smoke.txt`, `gpu:check` output and the 7 screenshots. I fix any performance/visual problems **before M1** starts. |
 | **Q11 numbers** | Attribute gains (+3 Epic, +5 Legendary), tier cooldowns and the 3-active cap are my proposal, now in the plan; say so if you want different numbers. |
 
-**Approval status:** rev 3 approved with changes; **M0 done**; M1-P (spike) in progress; M1-P decision and RTX 4050 fixes run before M1.
+**Approval status:** rev 3 approved with changes; **M0 done**; M1-P (spike) done and awaiting your Q10 decision; RTX 4050 fixes run before M1.

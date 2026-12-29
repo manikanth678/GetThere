@@ -16,6 +16,7 @@ import Grass from '../world/Vegetation';
 import Atmosphere from '../world/Atmosphere';
 import { WindTicker } from '../world/Cloth';
 import Player from '../character/Player';
+import QuaterniusSpike, { SPIKE_ENABLED } from '../character/QuaterniusSpike';
 import { runtime } from '../character/runtime';
 import { useUiStore } from '../store/uiStore';
 import { useGameStore } from '../store/gameStore';
@@ -147,6 +148,12 @@ export default function Scene({ lowQuality = false }: { lowQuality?: boolean }) 
 
       <StaticWorld />
       <Player />
+      {/* M1-P spike: only when opened with ?spike=quaternius; never part of normal gameplay. */}
+      {SPIKE_ENABLED && (
+        <Suspense fallback={null}>
+          <QuaterniusSpike />
+        </Suspense>
+      )}
     </>
   );
 }
