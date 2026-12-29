@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// End-to-end smoke test for GetThere Phase 1.
+// End-to-end smoke test for GetThere.
 //
-//   node scripts/smoke-test.mjs            # gameplay, quest, persistence, controls, UI, save transfer
+//   node scripts/smoke-test.mjs            # gameplay, quest, persistence, controls, UI, save transfer, v1→v2 migration
 //   node scripts/smoke-test.mjs --fps 15   # additionally benchmark rAF frame rate on High and Low
 //
 // It serves the production build (`dist/`) with `vite preview`, drives a headless Chromium through
@@ -394,8 +394,143 @@ try {
   check('after reload, repeat confirmation still grants no XP', s.character.level === 3 && s.character.xp === 150);
   await uiClick('[data-testid="btn-close-rejected"]');
 
+  // ------------------------------------------------------------------ save schema v2 migration harness
+  console.log('\n[8] Save schema v2 — v1 migration harness');
+  // Hand-written Phase 1-shaped fixtures: no xpTotal / createdAt / appearance / journal / quest kind / inventory count+seen.
+  const v1Fresh = {
+    version: 1,
+    character: { name: 'Aeron', classId: 'scholar', level: 2, xp: 40, attributes: { strength: 9, intelligence: 15, dexterity: 11, endurance: 10, wisdom: 12 }, health: 115, maxHealth: 115 },
+    quests: { 'first-ember': { status: 'available', objectives: { enter: true }, optional: {}, rewardGranted: false } },
+    inventory: { 'great-helm': { owned: true, equipped: true, obtainedAt: 0 }, 'ember-sigil': { owned: false, equipped: false } },
+    achievements: { awakened: 1700000001000 },
+    flags: { introSeen: true, visitedChapel: false, regionBannerSeen: true, questDialogSeen: false },
+    settings: { quality: 'high', master: 0.8, ambience: 0.7, sfx: 0.8, muted: false, sensitivity: 1, invertY: false, showHud: true },
+    stats: { playSeconds: 120, distanceWalked: 55, braziersLit: 0, restsTaken: 0, savesMade: 2, gameStartedAt: 1700000000000 },
+  };
+  const freshRes = await ev((fx) => window.__getthere.validateSave(fx), v1Fresh);
+  const fd = freshRes.ok ? freshRes.data : null;
+  check('v1 fresh save migrates to v2', !!fd && fd.version === 2, freshRes.ok ? freshRes.warnings.join(' ') : freshRes.error);
+  check('character preserved; xpTotal, createdAt and appearance defaults filled', !!fd && fd.character.name === 'Aeron' && fd.character.classId === 'scholar' && fd.character.level === 2 && fd.character.xp === 40 && fd.character.xpTotal === 190 && fd.character.createdAt === 1700000000000 && fd.character.appearance.presentation === 'masculine' && fd.character.appearance.hair === 'short' && fd.character.appearance.helm === true, fd ? `xpTotal=${fd.character.xpTotal} createdAt=${fd.character.createdAt}` : '');
+  check('quest, inventory and journal fields enriched', !!fd && fd.quests['first-ember'].kind === 'main' && fd.quests['first-ember'].category === 'strength' && fd.quests['first-ember'].status === 'available' && fd.inventory['great-helm'].count === 1 && fd.inventory['great-helm'].seen === true && fd.inventory['ember-sigil'].count === 0 && fd.journal.trackedQuestId === 'first-ember', fd ? JSON.stringify({ q: fd.quests['first-ember'], helm: fd.inventory['great-helm'], journal: fd.journal }) : '');
+
+  const wrapRes = await ev((fx) => window.__getthere.validateSave({ app: 'getthere', version: 1, savedAt: 1700000002000, data: fx }), v1Fresh);
+  check('v1 export wrapper ({ app, version, data }) migrates identically', wrapRes.ok && wrapRes.data.character.name === 'Aeron' && wrapRes.data.character.xpTotal === 190 && wrapRes.data.version === 2);
+
+  const v1Done = JSON.parse(JSON.stringify(v1Fresh));
+  v1Done.character.level = 3;
+  v1Done.character.xp = 150;
+  v1Done.character.attributes.strength = 13;
+  v1Done.quests['first-ember'] = { status: 'completed', objectives: { enter: true }, optional: {}, acceptedAt: 1700000001000, completedAt: 1700000005000, rewardGranted: true };
+  v1Done.inventory['ember-sigil'] = { owned: true, equipped: true, obtainedAt: 1700000005000 };
+  v1Done.inventory['ember-of-aetherion'] = { owned: true, equipped: false, obtainedAt: 1700000005000 };
+  v1Done.inventory['title-warden'] = { owned: true, equipped: true, obtainedAt: 1700000005000 };
+  v1Done.achievements['first-ember'] = 1700000005000;
+  const doneRes = await ev((fx) => window.__getthere.validateSave(fx), v1Done);
+  const dd = doneRes.ok ? doneRes.data : null;
+  check('completed v1 quest stays completed/rewarded; lifetime XP = 500', !!dd && dd.quests['first-ember'].status === 'completed' && dd.quests['first-ember'].rewardGranted === true && dd.character.level === 3 && dd.character.xp === 150 && dd.character.xpTotal === 500 && dd.inventory['ember-sigil'].owned === true && dd.inventory['ember-sigil'].count === 1, dd ? `xpTotal=${dd.character.xpTotal}` : doneRes.error);
+
+  const badShape = await ev(() => window.__getthere.validateSave({ totally: 'wrong' }));
+  check('unversioned / malformed payload is rejected', badShape.ok === false && /version/i.test(badShape.error || ''), badShape.ok ? 'accepted' : badShape.error);
+  const futureRes = await ev((fx) => window.__getthere.validateSave({ ...fx, version: 99 }), v1Fresh);
+  check('save from a newer build is rejected before migration', futureRes.ok === false && /newer/i.test(futureRes.error || ''), futureRes.ok ? 'accepted' : futureRes.error);
+
+  // v2 input, so this exercises the v2 sanitise path directly (no migration overwrite of `journal`).
+  const nasty = {
+    version: 2,
+    character: { name: '   ', classId: 'necromancer', level: 1, xp: 0, attributes: { strength: 99999, intelligence: -5, dexterity: 'x' }, health: 99999, maxHealth: 1, appearance: { presentation: 'robot', skinTone: 99, hair: 'not a hairstyle!', hairColor: -2, cloak: 9, patina: 'x', helm: 'yes' } },
+    quests: { 'first-ember': { status: 'weird', objectives: { enter: 'yes', bogus: true }, optional: {}, rewardGranted: 'no' }, 'unknown-quest': { status: 'active', rewardGranted: true } },
+    journal: { trackedQuestId: 'ghost-quest', dayKey: 'yesterday', weekKey: '2026-9', customCooldowns: { legendary: -5, epic: 1234.7, mythic: 50 } },
+    inventory: { 'great-helm': { owned: true, equipped: true, count: 500, seen: 'nope' }, 'ember-sigil': { owned: false, equipped: true, count: 7 }, 'forged-item': { owned: true, equipped: true } },
+    achievements: { awakened: 5, bogus: 5 },
+  };
+  const nastyRes = await ev((fx) => window.__getthere.validateSave(fx), nasty);
+  const nd = nastyRes.ok ? nastyRes.data : null;
+  check('character fields clamped / defaulted', !!nd && nd.character.classId === 'warrior' && nd.character.name === 'Wanderer' && nd.character.attributes.strength === 999 && nd.character.attributes.intelligence === 1 && nd.character.attributes.dexterity === 10 && nd.character.maxHealth === 100 && nd.character.health === 100 && nd.character.appearance.presentation === 'masculine' && nd.character.appearance.skinTone === 4 && nd.character.appearance.hair === 'short' && nd.character.appearance.hairColor === 0 && nd.character.appearance.cloak === 3 && nd.character.appearance.patina === 0 && nd.character.appearance.helm === true, nd ? JSON.stringify({ attributes: nd.character.attributes, appearance: nd.character.appearance }) : nastyRes.error);
+  check('invalid quest, journal, inventory and achievement entries sanitised', !!nd && nd.quests['first-ember'].status === 'available' && nd.quests['first-ember'].objectives.enter === false && !('bogus' in nd.quests['first-ember'].objectives) && !('unknown-quest' in nd.quests) && nd.journal.trackedQuestId === null && nd.journal.dayKey === '' && nd.journal.weekKey === '' && nd.journal.customCooldowns.legendary === undefined && nd.journal.customCooldowns.epic === 1235 && nd.journal.customCooldowns.mythic === undefined && nd.inventory['great-helm'].count === 99 && nd.inventory['ember-sigil'].equipped === false && nd.inventory['ember-sigil'].count === 0 && !('forged-item' in nd.inventory) && Object.keys(nd.achievements).join(',') === 'awakened', nd ? JSON.stringify({ quest: nd.quests['first-ember'], journal: nd.journal, sigil: nd.inventory['ember-sigil'], achievements: nd.achievements }) : '');
+
+  const forcedRes = await ev(() => window.__getthere.validateSave({ version: 1, character: { name: 'Test', classId: 'warrior', level: 1, xp: 0, attributes: {}, health: 100, maxHealth: 100 }, quests: { 'first-ember': { status: 'completed', objectives: {}, optional: {}, rewardGranted: false } }, inventory: {}, achievements: {}, flags: {}, settings: {}, stats: {} }));
+  check('completed quest without reward flag is repaired to paid', forcedRes.ok && forcedRes.data.quests['first-ember'].status === 'completed' && forcedRes.data.quests['first-ember'].rewardGranted === true);
+
+  // ---- end-to-end: a real Phase 1 (v1) save in IndexedDB boots, migrates, backs up, continues, saves as v2
+  async function idbOp(mode, record) {
+    return ev(([m, rec]) => new Promise((resolve, reject) => {
+      const open = indexedDB.open('getthere');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('saves', 'readwrite');
+        const store = tx.objectStore('saves');
+        let out = null;
+        if (m === 'put') store.put(rec);
+        else if (m === 'delete') store.delete(rec);
+        else if (m === 'get') {
+          const req = store.get(rec);
+          req.onsuccess = () => { out = req.result ?? null; };
+        }
+        tx.oncomplete = () => { db.close(); resolve(out); };
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      };
+    }), [mode, record]);
+  }
+  const v1Downgraded = await ev(() => {
+    const cur = window.__getthere.getPersisted();
+    const c = cur.character;
+    const quests = {};
+    for (const [id, q] of Object.entries(cur.quests)) {
+      quests[id] = { status: q.status, objectives: q.objectives, optional: q.optional, acceptedAt: q.acceptedAt, completedAt: q.completedAt, rewardGranted: q.rewardGranted };
+    }
+    const inventory = {};
+    for (const [id, e] of Object.entries(cur.inventory)) {
+      inventory[id] = { owned: e.owned, equipped: e.equipped, ...(e.obtainedAt !== undefined ? { obtainedAt: e.obtainedAt } : {}) };
+    }
+    return {
+      version: 1,
+      character: { name: c.name, classId: c.classId, level: c.level, xp: c.xp, attributes: c.attributes, health: c.health, maxHealth: c.maxHealth },
+      quests, inventory, achievements: cur.achievements, flags: cur.flags, settings: cur.settings, stats: cur.stats,
+    };
+  });
+  await idbOp('delete', 'primary-v1-backup');
+  await idbOp('put', { id: 'primary', version: 1, savedAt: Date.now(), data: v1Downgraded });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitReady();
+  s = await state();
+  check('v1 primary save boots into a migrated v2 state', s.character.xpTotal === 500 && s.character.level === 3 && s.character.xp === 150 && s.character.createdAt > 0 && s.character.appearance?.presentation === 'masculine' && s.character.appearance?.helm === true && s.quests['first-ember'].kind === 'main' && s.journal?.trackedQuestId === 'first-ember', `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
+  check('v1 quest progress, inventory and attributes survived migration', s.quest.status === 'completed' && s.quest.rewardGranted === true && s.character.attributes.strength === 13 && s.inventory['ember-sigil']?.owned === true && s.inventory['ember-sigil']?.count === 1 && s.inventory['ember-of-aetherion']?.count === 1 && s.inventory['title-warden']?.owned === true && !!s.achievements['first-ember']);
+  const backup = await idbOp('get', 'primary-v1-backup');
+  check('untouched v1 backup written before migration', backup?.id === 'primary-v1-backup' && backup?.version === 1 && backup?.data?.version === 1 && backup?.data?.character?.appearance === undefined && backup?.data?.quests?.['first-ember']?.status === 'completed' && backup?.data?.character?.level === 3, `version=${backup?.version}`);
+  const primaryAtTitle = await idbOp('get', 'primary');
+  check('boot migration leaves the stored primary record untouched until the next save', primaryAtTitle?.version === 1, `version=${primaryAtTitle?.version}`);
+  check('after v1 migration the title offers Continue', await page.isVisible('[data-testid="btn-continue"]'));
+  await uiClick('[data-testid="btn-continue"]');
+  await waitScreen('playing');
+  await waitFrames(1);
+  await ev(() => window.__getthere.save('manual'));
+  const primaryMigrated = await idbOp('get', 'primary');
+  check('next save writes the migrated state as v2', primaryMigrated?.version === 2 && primaryMigrated?.data?.version === 2 && primaryMigrated?.data?.character?.xpTotal === 500 && !!primaryMigrated?.data?.journal && primaryMigrated?.data?.character?.appearance?.presentation === 'masculine' && primaryMigrated?.data?.quests?.['first-ember']?.status === 'completed' && primaryMigrated?.data?.quests?.['first-ember']?.rewardGranted === true && primaryMigrated?.data?.inventory?.['ember-sigil']?.count === 1, `record=${primaryMigrated?.version} data=${primaryMigrated?.data?.version}`);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitReady();
+  s = await state();
+  check('v2 save reloads with the migrated character intact', s.character.level === 3 && s.character.xp === 150 && s.character.xpTotal === 500 && s.character.appearance?.helm === true && s.quest.status === 'completed' && s.quest.rewardGranted === true && s.inventory['ember-of-aetherion']?.count === 1, `xpTotal=${s.character.xpTotal} level=${s.character.level} xp=${s.character.xp}`);
+  await uiClick('[data-testid="btn-continue"]');
+  await waitScreen('playing');
+  await waitFrames(1);
+  prompt = await goTo(0.2, -31.2, Math.PI);
+  await ev(() => {
+    const d = window.__getthere;
+    d.pressInteract();
+    d.simulate(0.05);
+  });
+  await page.waitForSelector('[data-testid="btn-repeat-confirm"]', { timeout: 10000 });
+  await uiClick('[data-testid="btn-repeat-confirm"]');
+  await page.waitForSelector('[data-testid="rejected-panel"]', { timeout: 10000 });
+  s = await state();
+  check('migrated save still refuses a second First Ember reward', s.character.level === 3 && s.character.xp === 150 && s.character.xpTotal === 500 && s.character.attributes.strength === 13, `level=${s.character.level} xp=${s.character.xp} xpTotal=${s.character.xpTotal}`);
+  await uiClick('[data-testid="btn-close-rejected"]');
+
   // ------------------------------------------------------------------ console errors
-  console.log('\n[8] Runtime errors');
+  console.log('\n[9] Runtime errors');
   check('no uncaught page errors or console errors during the session', errors.length === 0, errors.slice(0, 5).join(' | '));
 
   console.log(`\nSMOKE TEST ${failures.length === 0 ? 'PASSED' : 'FAILED'}: ${passed} checks passed, ${failures.length} failed`);

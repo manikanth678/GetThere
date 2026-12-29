@@ -1,16 +1,68 @@
 import type {
   AchievementDef,
+  Appearance,
   AttributeKey,
   Attributes,
   ClassId,
+  CustomTier,
   ItemDef,
   ItemSlot,
+  JournalState,
   PersistedState,
   QuestDef,
   QuestState,
 } from './types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+/** Default look for saves migrated from v1 (helm on = the Phase 1 knight look) and new characters. */
+export const DEFAULT_APPEARANCE: Appearance = {
+  presentation: 'masculine',
+  skinTone: 1,
+  hair: 'short',
+  hairColor: 0,
+  cloak: 0,
+  patina: 0,
+  helm: true,
+};
+
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
+
+export interface CustomTierDef {
+  id: CustomTier;
+  label: string;
+  xp: number;
+  attributeGain: number;
+  minObjectives: number;
+  maxObjectives: number;
+  /** Deadline must fall between createdAt + minDeadlineMs and createdAt + maxDeadlineMs. */
+  minDeadlineMs: number;
+  maxDeadlineMs: number;
+  /** Minimum time between confirmations of two custom quests of this tier. */
+  cooldownMs: number;
+}
+
+/**
+ * Custom quest tiers (Q11). Rewards are always recomputed from the tier id, never trusted from a save.
+ * Anti-farming: per-tier confirm cooldown here + MAX_ACTIVE_CUSTOM_QUESTS below + tier objective/deadline shape.
+ */
+export const CUSTOM_TIERS: Record<CustomTier, CustomTierDef> = {
+  light: { id: 'light', label: 'Light', xp: 50, attributeGain: 1, minObjectives: 1, maxObjectives: 5, minDeadlineMs: HOUR_MS, maxDeadlineMs: 90 * DAY_MS, cooldownMs: 24 * HOUR_MS },
+  standard: { id: 'standard', label: 'Standard', xp: 100, attributeGain: 1, minObjectives: 1, maxObjectives: 5, minDeadlineMs: HOUR_MS, maxDeadlineMs: 90 * DAY_MS, cooldownMs: 24 * HOUR_MS },
+  ambitious: { id: 'ambitious', label: 'Ambitious', xp: 250, attributeGain: 1, minObjectives: 1, maxObjectives: 5, minDeadlineMs: HOUR_MS, maxDeadlineMs: 90 * DAY_MS, cooldownMs: 24 * HOUR_MS },
+  great: { id: 'great', label: 'Great', xp: 500, attributeGain: 2, minObjectives: 1, maxObjectives: 5, minDeadlineMs: HOUR_MS, maxDeadlineMs: 90 * DAY_MS, cooldownMs: 3 * DAY_MS },
+  epic: { id: 'epic', label: 'Epic', xp: 2000, attributeGain: 3, minObjectives: 3, maxObjectives: 5, minDeadlineMs: 7 * DAY_MS, maxDeadlineMs: 90 * DAY_MS, cooldownMs: 7 * DAY_MS },
+  legendary: { id: 'legendary', label: 'Legendary', xp: 5000, attributeGain: 5, minObjectives: 3, maxObjectives: 5, minDeadlineMs: 30 * DAY_MS, maxDeadlineMs: 365 * DAY_MS, cooldownMs: 30 * DAY_MS },
+};
+
+export const CUSTOM_TIER_IDS: CustomTier[] = ['light', 'standard', 'ambitious', 'great', 'epic', 'legendary'];
+/** Anti-farming: at most this many custom quests may be active (not completed/expired/abandoned) at once. */
+export const MAX_ACTIVE_CUSTOM_QUESTS = 3;
+
+export function defaultJournal(trackedQuestId: string | null = FIRST_EMBER_QUEST.id): JournalState {
+  return { trackedQuestId, dayKey: '', weekKey: '', customCooldowns: {} };
+}
 export const GAME_TITLE = 'GetThere';
 export const GAME_SUBTITLE = 'Your Destiny Awaits';
 export const REGION_NAME = 'Awakening District';
@@ -121,6 +173,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'great-helm',
     name: 'Warden’s Great Helm',
     slot: 'head',
+    category: 'equipment',
     rarity: 'uncommon',
     description: 'A visored great helm of blackened iron, dented by old vows.',
     lore: 'Worn by those who stood watch when the bells fell silent.',
@@ -131,6 +184,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'plate-cuirass',
     name: 'Worn Plate Cuirass',
     slot: 'chest',
+    category: 'equipment',
     rarity: 'common',
     description: 'Weathered steel breastplate bound with bronze rivets.',
     icon: 'cuirass',
@@ -140,6 +194,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'tattered-cloak',
     name: 'Tattered Wayfarer’s Cloak',
     slot: 'cloak',
+    category: 'equipment',
     rarity: 'common',
     description: 'A wind-torn cloak of umber wool that has seen every road.',
     icon: 'cloak',
@@ -149,6 +204,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'vambraces',
     name: 'Iron Vambraces',
     slot: 'hands',
+    category: 'equipment',
     rarity: 'common',
     description: 'Scarred forearm plates strapped over worn leather.',
     icon: 'gauntlet',
@@ -158,6 +214,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'greaves',
     name: 'Scuffed Greaves',
     slot: 'feet',
+    category: 'equipment',
     rarity: 'common',
     description: 'Heavy steel greaves and sabatons, scuffed by long pilgrimage.',
     icon: 'boot',
@@ -167,6 +224,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'antique-estoc',
     name: 'Antique Estoc',
     slot: 'weapon',
+    category: 'equipment',
     rarity: 'uncommon',
     description: 'A long thrusting sword of tarnished steel, carried across the back.',
     icon: 'sword',
@@ -176,6 +234,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'ember-sigil',
     name: 'Ember-Sigil Ring',
     slot: 'ring',
+    category: 'equipment',
     rarity: 'rare',
     description: 'A band of pale gold set with a living ember. It warms in the presence of kept oaths.',
     lore: 'Granted for rekindling the wards of the Chapel of First Light.',
@@ -185,6 +244,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'ember-of-aetherion',
     name: 'Ember of Aetherion',
     slot: 'relic',
+    category: 'relic',
     rarity: 'epic',
     description: 'A mote of the First Light, gathered at the shrine. A collectible of the Awakening District.',
     icon: 'ember',
@@ -193,6 +253,7 @@ export const ITEMS: Record<string, ItemDef> = {
     id: 'title-warden',
     name: 'Warden of the First Light',
     slot: 'title',
+    category: 'relic',
     rarity: 'rare',
     description: 'A title earned, not given. Displayed beneath your name.',
     icon: 'laurel',
@@ -223,6 +284,7 @@ export const FIRST_EMBER_QUEST: QuestDef = {
   title: 'The First Ember',
   kind: 'main',
   category: 'Awakening District · Main Journey',
+  attribute: 'strength',
   difficulty: 2,
   giver: 'Shrine of First Light',
   location: 'Chapel of First Light',
@@ -268,6 +330,8 @@ export function initialQuestStates(): Record<string, QuestState> {
       objectives: Object.fromEntries(q.objectives.map((o) => [o.id, false])),
       optional: Object.fromEntries(q.optionalObjectives.map((o) => [o.id, false])),
       rewardGranted: false,
+      kind: 'main',
+      category: q.attribute,
     };
   }
   return out;
@@ -276,8 +340,8 @@ export function initialQuestStates(): Record<string, QuestState> {
 export function initialInventory(): PersistedState['inventory'] {
   const inv: PersistedState['inventory'] = {};
   for (const item of Object.values(ITEMS)) {
-    if (item.starting) inv[item.id] = { owned: true, equipped: true, obtainedAt: 0 };
-    else inv[item.id] = { owned: false, equipped: false };
+    if (item.starting) inv[item.id] = { owned: true, equipped: true, obtainedAt: 0, count: 1, seen: true };
+    else inv[item.id] = { owned: false, equipped: false, count: 0, seen: true };
   }
   return inv;
 }
@@ -291,11 +355,15 @@ export function createInitialState(now = Date.now()): PersistedState {
       classId: 'warrior',
       level: 1,
       xp: 0,
+      xpTotal: 0,
       attributes,
       health: maxHealthFor(1, attributes.endurance),
       maxHealth: maxHealthFor(1, attributes.endurance),
+      createdAt: now,
+      appearance: { ...DEFAULT_APPEARANCE },
     },
     quests: initialQuestStates(),
+    journal: defaultJournal(FIRST_EMBER_QUEST.id),
     inventory: initialInventory(),
     achievements: {},
     flags: {

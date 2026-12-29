@@ -1,6 +1,6 @@
 import { SAVE_VERSION, createInitialState } from '../game/content';
 import type { PersistedState } from '../game/types';
-import { readPrimarySave, writePrimarySave, deletePrimarySave } from '../persistence/db';
+import { readPrimarySave, writePrimarySave, deletePrimarySave, backupLegacyRecord } from '../persistence/db';
 import { validateSave } from '../persistence/validate';
 import { extractPersisted, useGameStore } from '../store/gameStore';
 import { useUiStore } from '../store/uiStore';
@@ -16,6 +16,10 @@ export async function bootLoad(): Promise<BootResult> {
   const record = await readPrimarySave();
   if (!record) {
     return { data: createInitialState(), savedAt: null, corrupted: false };
+  }
+  // Older saves get an untouched backup before anything is migrated or overwritten.
+  if (typeof record.version === 'number' && record.version < SAVE_VERSION) {
+    await backupLegacyRecord(record);
   }
   const result = validateSave(record);
   if (!result.ok) {
@@ -81,6 +85,7 @@ export function installAutosave(): () => void {
     const changed =
       s.character !== prev.character ||
       s.quests !== prev.quests ||
+      s.journal !== prev.journal ||
       s.inventory !== prev.inventory ||
       s.achievements !== prev.achievements ||
       s.flags !== prev.flags ||

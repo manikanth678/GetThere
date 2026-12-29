@@ -6,6 +6,7 @@ import { runtime, resetRuntimePlayer, setCameraOrbit } from './character/runtime
 import { useGameStore, extractPersisted } from './store/gameStore';
 import { useUiStore } from './store/uiStore';
 import { saveNow } from './systems/save';
+import { validateSave } from './persistence/validate';
 import { FIRST_EMBER_QUEST } from './game/content';
 import type { PauseTab, Settings } from './game/types';
 
@@ -39,6 +40,7 @@ const api = {
       character: gs.character,
       quest: gs.quests[FIRST_EMBER_QUEST.id],
       quests: gs.quests,
+      journal: gs.journal,
       inventory: gs.inventory,
       achievements: gs.achievements,
       flags: gs.flags,
@@ -71,6 +73,17 @@ const api = {
   },
 
   getPersisted: () => extractPersisted(useGameStore.getState()),
+
+  /**
+   * Run an untrusted save payload (raw state, export file or stored record) through the real
+   * validate → migrate → sanitise pipeline without touching the live store. Used by migration tests.
+   */
+  validateSave(raw: unknown) {
+    const res = validateSave(raw);
+    return res.ok
+      ? { ok: true as const, data: res.data, warnings: res.warnings }
+      : { ok: false as const, error: res.error };
+  },
 
   teleport(x: number, z: number, yaw?: number) {
     if (runtime.teleport) runtime.teleport(x, z, yaw);

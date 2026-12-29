@@ -11,6 +11,8 @@ export interface SaveRecord {
 }
 
 export const PRIMARY_SLOT = 'primary';
+/** Untouched copy of the last pre-v2 (v1) primary save, written once before migration. Never read by the game. */
+export const V1_BACKUP_ID = 'primary-v1-backup';
 const FALLBACK_KEY = 'getthere-fallback-save';
 
 class GetThereDB extends Dexie {
@@ -60,6 +62,22 @@ export async function writePrimarySave(data: PersistedState, now = Date.now()): 
     fallbackWrite(record);
   }
   return record;
+}
+
+/**
+ * Keeps a non-destructive copy of an older-version save under `primary-v1-backup`.
+ * Idempotent: an existing backup is never overwritten. Returns true when a backup exists afterwards.
+ */
+export async function backupLegacyRecord(record: SaveRecord): Promise<boolean> {
+  try {
+    const existing = await db.saves.get(V1_BACKUP_ID);
+    if (existing) return true;
+    await db.saves.put({ ...record, id: V1_BACKUP_ID });
+    return true;
+  } catch (e) {
+    console.warn('[getthere] could not write the v1 backup record', e);
+    return false;
+  }
 }
 
 export async function deletePrimarySave(): Promise<void> {

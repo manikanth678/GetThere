@@ -1,6 +1,6 @@
-# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 in progress)
+# GetThere — Phase 2 roadmap (rev 3, approved with changes — M0 done, M1-P in progress)
 
-**Status:** approved with changes. **M0 (save schema v2 + migration harness) is being implemented.** M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
+**Status:** approved with changes. **M0 (save schema v2 + migration harness) is done** (88 smoke checks green). **M1-P (Quaternius in-scene test) is in progress.** M1 is gated on two things: your decision after the Quaternius in-scene test (§5, M1-P) and any fixes your RTX 4050 results require.
 
 **Scope:** character creation (including face, hair and gender presentation), levelling, quest journal with **real-world daily / weekly / custom quests** as its core, inventory and saves.
 
@@ -230,7 +230,7 @@ Order: **M0 → M1 → M2 → M3 → M4 → M5 → M6.** Each milestone ships on
 - `SAVE_VERSION = 2`, new types, `migrate.ts`, updated `validate.ts` (migrate-then-sanitise), `createInitialState()`, `extractPersisted()`.
 - Storage stays on the single `primary` slot (slots are M5).
 - Fixtures for v1 (fresh, mid-quest, completed/rewarded, corrupted, export wrapper) migrated and asserted in the smoke test.
-- **Done when:** a Phase 1 save loads unchanged, completes *The First Ember* and reloads under v2.
+- **Done when:** a Phase 1 save loads unchanged, completes *The First Ember* and reloads under v2. — **Done:** 88 smoke checks green (incl. v1 fresh/completed fixtures, corrupted/newer rejection, v2 sanitising and a full v1 boot → migrate → play → save v2 → reload run).
 
 ### M1-P — Quaternius in-scene test (pre-M1 spike, no game changes)  *(~0.5 day, before M1)*
 
@@ -357,8 +357,8 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 
 | Milestone | Estimate | Depends on | Ships something playable on its own? |
 | --- | --- | --- | --- |
-| M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) — **approved, in progress** |
-| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 |
+| M0 Save schema v2 + migration | 0.5 day | — | Yes (invisible; old saves safe) — **done** |
+| M1-P Quaternius in-scene test + side-by-side screenshots | 0.5 day | asset download | No — decision material for Q10 — **in progress** |
 | M1 Creation + face/hair/presentation (per Q10 decision) | 3–3.5 days | M0, M1-P decision, RTX 4050 fixes | Yes — create any Calling; visible face/hair if pack adopted; new rig only if approved |
 | M2 Levelling & quest-driven attributes | 0.75 day | M1, M0 | Yes — level-up HP and attribute grants |
 | M3 Real-world quests & journal | 3 days | M2, M0 | Yes — daily/weekly/custom quests, resets, history |
@@ -463,4 +463,4 @@ M0 Save v2 ──▶ M1 Creation + appearance ──▶ M2 Levelling ──▶ M
 | **RTX 4050 results** | You run `docs/GPU_VERIFICATION.md` steps 2–4 and send `gpu-smoke.txt`, `gpu:check` output and the 7 screenshots. I fix any performance/visual problems **before M1** starts. |
 | **Q11 numbers** | Attribute gains (+3 Epic, +5 Legendary), tier cooldowns and the 3-active cap are my proposal, now in the plan; say so if you want different numbers. |
 
-**Approval status:** rev 3 approved with changes; **M0 in progress**; M1-P (spike) and RTX 4050 fixes run before M1.
+**Approval status:** rev 3 approved with changes; **M0 done**; M1-P (spike) in progress; M1-P decision and RTX 4050 fixes run before M1.

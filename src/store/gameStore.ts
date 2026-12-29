@@ -60,6 +60,7 @@ export function extractPersisted(s: GameStore | PersistedState): PersistedState 
     version: s.version,
     character: s.character,
     quests: s.quests,
+    journal: s.journal,
     inventory: s.inventory,
     achievements: s.achievements,
     flags: s.flags,
@@ -194,7 +195,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
     for (const itemId of def.reward.items) {
       const def2 = ITEMS[itemId];
       if (!def2) continue;
-      const prev = inventory[itemId] ?? { owned: false, equipped: false };
+      const prev = inventory[itemId] ?? { owned: false, equipped: false, count: 0, seen: true };
       // Titles equip automatically when first earned; other rewards go to the pack.
       const autoEquip = def2.slot === 'title' && !prev.owned;
       if (autoEquip) {
@@ -204,7 +205,14 @@ export const useGameStore = create<GameStore>()((set, get) => ({
           }
         }
       }
-      inventory[itemId] = { owned: true, equipped: autoEquip ? true : prev.equipped, obtainedAt: prev.owned ? prev.obtainedAt : now };
+      inventory[itemId] = {
+        owned: true,
+        equipped: autoEquip ? true : prev.equipped,
+        obtainedAt: prev.owned ? prev.obtainedAt : now,
+        count: prev.owned ? Math.max(1, prev.count) : 1,
+        // Newly obtained items carry the NEW marker until inspected; already-owned stacks stay seen.
+        seen: prev.owned ? prev.seen : false,
+      };
     }
 
     const quests: Record<string, QuestState> = {
@@ -240,6 +248,7 @@ export const useGameStore = create<GameStore>()((set, get) => ({
         ...s.character,
         level: gained.level,
         xp: gained.xp,
+        xpTotal: s.character.xpTotal + def.reward.xp,
         attributes,
         maxHealth,
         health: maxHealth,

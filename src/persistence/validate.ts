@@ -1,6 +1,9 @@
 import {
   ACHIEVEMENTS,
   BASE_ATTRIBUTES,
+  CUSTOM_TIER_IDS,
+  DEFAULT_APPEARANCE,
+  FIRST_EMBER_QUEST,
   ITEMS,
   QUESTS,
   SAVE_VERSION,
@@ -9,37 +12,89 @@ import {
   maxHealthFor,
   xpToNext,
 } from '../game/content';
-import type { PersistedState, QuestState, Settings } from '../game/types';
+import type { Appearance, AttributeCategory, CustomTier, JournalState, PersistedState, QuestState, QuestStatus, Settings } from '../game/types';
+import { lifetimeXpFor, migrateSave } from './migrate';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, fallback: number, min = -Infinity, max = Infinity) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+const int = (v: unknown, fallback: number, min: number, max: number) => Math.round(num(v, fallback, min, max));
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
-const str = (v: unknown, fallback: string, maxLen = 200) =>
-  typeof v === 'string' ? v.slice(0, maxLen) : fallback;
+const str = (v: unknown, fallback: string, maxLen = 200) => (typeof v === 'string' ? v.slice(0, maxLen) : fallback);
+
+const PRESENTATIONS: Appearance['presentation'][] = ['feminine', 'masculine', 'androgynous'];
+const HAIR_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const WEEK_KEY_RE = /^\d{4}-W\d{2}$/;
 
 export type ValidationResult =
   | { ok: true; data: PersistedState; warnings: string[] }
   | { ok: false; error: string };
 
+function parseAppearance(raw: unknown): Appearance {
+  const a = isObj(raw) ? raw : {};
+  return {
+    presentation: PRESENTATIONS.includes(a.presentation as Appearance['presentation']) ? (a.presentation as Appearance['presentation']) : DEFAULT_APPEARANCE.presentation,
+    skinTone: int(a.skinTone, DEFAULT_APPEARANCE.skinTone, 0, 4) as Appearance['skinTone'],
+    hair: typeof a.hair === 'string' && HAIR_RE.test(a.hair) ? a.hair : DEFAULT_APPEARANCE.hair,
+    hairColor: int(a.hairColor, DEFAULT_APPEARANCE.hairColor, 0, 4) as Appearance['hairColor'],
+    cloak: int(a.cloak, DEFAULT_APPEARANCE.cloak, 0, 3) as Appearance['cloak'],
+    patina: int(a.patina, DEFAULT_APPEARANCE.patina, 0, 1) as Appearance['patina'],
+    helm: bool(a.helm, DEFAULT_APPEARANCE.helm),
+  };
+}
+
+function parseJournal(raw: unknown, quests: Record<string, QuestState>): JournalState {
+  const j = isObj(raw) ? raw : {};
+  // An explicit null means "nothing tracked"; a missing key defaults to the main quest.
+  const trackedQuestId =
+    'trackedQuestId' in j
+      ? typeof j.trackedQuestId === 'string' && quests[j.trackedQuestId]
+        ? j.trackedQuestId
+        : null
+      : quests[FIRST_EMBER_QUEST.id]
+        ? FIRST_EMBER_QUEST.id
+        : null;
+  const customCooldowns: Partial<Record<CustomTier, number>> = {};
+  if (isObj(j.customCooldowns)) {
+    for (const tier of CUSTOM_TIER_IDS) {
+      const t = j.customCooldowns[tier];
+      if (typeof t === 'number' && Number.isFinite(t) && t >= 0) customCooldowns[tier] = Math.min(1e15, Math.round(t));
+    }
+  }
+  return {
+    trackedQuestId,
+    dayKey: typeof j.dayKey === 'string' && DAY_KEY_RE.test(j.dayKey) ? j.dayKey : '',
+    weekKey: typeof j.weekKey === 'string' && WEEK_KEY_RE.test(j.weekKey) ? j.weekKey : '',
+    customCooldowns,
+  };
+}
+
 /**
- * Validates and sanitises an untrusted save payload (from IndexedDB or an imported file).
- * Unknown fields are dropped, out-of-range values are clamped, missing fields get defaults.
+ * Validates and sanitises an untrusted save payload (from IndexedDB, localStorage or an imported file).
+ * Older versions are migrated first (v1 → v2). Unknown fields are dropped, out-of-range values are
+ * clamped, missing fields get defaults, and the result is always at SAVE_VERSION.
  */
 export function validateSave(raw: unknown): ValidationResult {
   const warnings: string[] = [];
-  let source: unknown = raw;
+  let unwrapped: unknown = raw;
   // Accept three shapes: a raw PersistedState, an exported file ({ app, version, savedAt, data }),
   // or a stored IndexedDB record ({ id, version, savedAt, data }).
-  if (isObj(source) && isObj(source.data) && ('app' in source || 'id' in source || !('character' in source))) {
-    source = source.data;
+  if (isObj(unwrapped) && isObj(unwrapped.data) && ('app' in unwrapped || 'id' in unwrapped || !('character' in unwrapped))) {
+    unwrapped = unwrapped.data;
   }
-  if (!isObj(source)) return { ok: false, error: 'Save data is not an object.' };
+  if (!isObj(unwrapped)) return { ok: false, error: 'Save data is not an object.' };
 
-  const version = num(source.version, NaN);
-  if (!Number.isFinite(version)) return { ok: false, error: 'Save is missing a version number.' };
-  if (version > SAVE_VERSION) return { ok: false, error: `Save version ${version} is newer than this build (${SAVE_VERSION}).` };
-  if (version < 1) return { ok: false, error: `Unsupported save version ${version}.` };
+  const fromVersion = num(unwrapped.version, NaN);
+  if (!Number.isFinite(fromVersion)) return { ok: false, error: 'Save is missing a version number.' };
+  if (fromVersion > SAVE_VERSION) return { ok: false, error: `Save version ${fromVersion} is newer than this build (${SAVE_VERSION}).` };
+  if (fromVersion < 1) return { ok: false, error: `Unsupported save version ${fromVersion}.` };
+
+  let source: Record<string, unknown> = unwrapped;
+  if (fromVersion < SAVE_VERSION) {
+    source = migrateSave(unwrapped, fromVersion);
+    warnings.push(`Save migrated from version ${fromVersion} to ${SAVE_VERSION}.`);
+  }
 
   const base = createInitialState(0);
   const c = isObj(source.character) ? source.character : {};
@@ -62,23 +117,28 @@ export function validateSave(raw: unknown): ValidationResult {
     level += 1;
   }
   const maxHealth = maxHealthFor(level, attributes.endurance);
+  const st = isObj(source.stats) ? source.stats : {};
   const character: PersistedState['character'] = {
     name: str(c.name, 'Wanderer', 24).trim() || 'Wanderer',
     classId: cls,
     level,
     xp,
+    xpTotal: Math.max(lifetimeXpFor(level, xp), Math.round(num(c.xpTotal, 0, 0, 1e12))),
     attributes,
     maxHealth,
     health: num(c.health, maxHealth, 0, maxHealth),
+    createdAt: Math.round(num(c.createdAt, num(st.gameStartedAt, 0, 0, 1e15), 0, 1e15)),
+    appearance: parseAppearance(c.appearance),
   };
 
-  // quests
+  // quests (in-world quests defined in QUESTS; real-world instances are added by M3)
   const quests: Record<string, QuestState> = initialQuestStates();
   const rawQuests = isObj(source.quests) ? source.quests : {};
   for (const [id, def] of Object.entries(QUESTS)) {
     const rq = isObj(rawQuests[id]) ? (rawQuests[id] as Record<string, unknown>) : null;
     if (!rq) continue;
-    const status = rq.status === 'active' || rq.status === 'completed' ? rq.status : 'available';
+    const allowed: QuestStatus[] = ['available', 'active', 'completed'];
+    const status = allowed.includes(rq.status as QuestStatus) ? (rq.status as QuestStatus) : 'available';
     const ro = isObj(rq.objectives) ? rq.objectives : {};
     const rOpt = isObj(rq.optional) ? rq.optional : {};
     const qs: QuestState = {
@@ -88,6 +148,8 @@ export function validateSave(raw: unknown): ValidationResult {
       rewardGranted: bool(rq.rewardGranted, false),
       acceptedAt: typeof rq.acceptedAt === 'number' ? rq.acceptedAt : undefined,
       completedAt: typeof rq.completedAt === 'number' ? rq.completedAt : undefined,
+      kind: 'main',
+      category: def.attribute as AttributeCategory,
     };
     // A completed quest must always carry its reward flag. Active/completed quests must have acceptance time.
     if (status === 'completed') qs.rewardGranted = true;
@@ -105,6 +167,8 @@ export function validateSave(raw: unknown): ValidationResult {
       owned,
       equipped: owned && ri ? bool(ri.equipped, !!item.starting) : !!item.starting,
       obtainedAt: ri && typeof ri.obtainedAt === 'number' ? ri.obtainedAt : undefined,
+      count: owned ? int(ri?.count, 1, 1, 99) : 0,
+      seen: ri ? bool(ri.seen, true) : true,
     };
   }
   // one equipped item per slot
@@ -118,6 +182,8 @@ export function validateSave(raw: unknown): ValidationResult {
       }
     }
   }
+
+  const journal = parseJournal(source.journal, quests);
 
   const achievements: Record<string, number> = {};
   const rawAch = isObj(source.achievements) ? source.achievements : {};
@@ -149,7 +215,6 @@ export function validateSave(raw: unknown): ValidationResult {
     showHud: bool(rs.showHud, true),
   };
 
-  const st = isObj(source.stats) ? source.stats : {};
   const stats: PersistedState['stats'] = {
     playSeconds: num(st.playSeconds, 0, 0, 1e9),
     distanceWalked: num(st.distanceWalked, 0, 0, 1e9),
@@ -165,6 +230,6 @@ export function validateSave(raw: unknown): ValidationResult {
   return {
     ok: true,
     warnings,
-    data: { version: SAVE_VERSION, character, quests, inventory, achievements, flags, settings, stats },
+    data: { version: SAVE_VERSION, character, quests, journal, inventory, achievements, flags, settings, stats },
   };
 }
