@@ -70,6 +70,8 @@ Screenshots of the acceptance views are in `screenshots/` (see below).
 | 3 | `screenshots/03-character-closeup.png` | Character close-up: the Wanderer in full armour, front three-quarter view |
 | + | `screenshots/04-title.png`, `05-opening-cinematic.png`, `06-hud-gameplay.png`, `07-shrine-dialog.png` | Title screen, opening cinematic, in-game HUD and shrine dialog |
 
+Diagnostic views are opt-in so the default `npm run capture` still writes exactly these 7 shots: `node scripts/capture.mjs ruins` writes `08-ruins-cloister.png` (western cloister from the pilgrim path, used for the ruins shadow-lift check), and `CAPTURE_QUALITY=low node scripts/capture.mjs vista sanctuary` captures any view on the Low preset (before/after Low-pass captures are in `screenshots/perf/low-preset/`).
+
 Regenerate with `npm run capture` (add shot names to limit: `npm run capture -- vista closeup`).
 
 ---

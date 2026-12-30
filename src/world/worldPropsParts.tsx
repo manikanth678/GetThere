@@ -40,12 +40,17 @@ export function Ruins() {
   const mat = useMemo(
     () =>
       pbrStone(wall, {
-        color: 0xd0d2cd,
-        envMapIntensity: 0.45,
+        // Ruins turn their shaded sides toward the spawn path: a slightly lighter base, stronger
+        // sky IBL, less grime and a faint cool bounce emissive lift their shadow side without
+        // changing the sunlit faces or touching the chapel / graveyard.
+        color: 0xdcd9ce,
+        envMapIntensity: 0.68,
         side: THREE.DoubleSide,
-        moss: 0.55,
-        dirt: 0.8,
-        variation: 0.9,
+        emissive: 0x121a26,
+        emissiveIntensity: 0.55,
+        moss: 0.48,
+        dirt: 0.62,
+        variation: 0.85,
         mossRange: [0.62, 0.85],
       }),
     [wall],

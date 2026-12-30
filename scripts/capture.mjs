@@ -98,7 +98,7 @@ try {
   // ---- title / opening / dialog (UI extras) ----
   if (want('title')) await shot('04-title.png', 3);
 
-  if (want('opening') || want('vista') || want('sanctuary') || want('closeup') || want('hud') || want('dialog')) {
+  if (want('opening') || want('vista') || want('sanctuary') || want('closeup') || only.has('ruins') || want('hud') || want('dialog')) {
     await click('[data-testid="btn-start"]');
     await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 60000 });
     await page.waitForTimeout(900);
@@ -131,17 +131,28 @@ try {
       sanctuary: { file: '02-sanctuary-interior.png', x: 0.25, z: -25.2, yaw: Math.PI },
       // The Wanderer faces the close-up camera (yaw -0.592 rad) on the pilgrim path, lit by the low sun.
       closeup: { file: '03-character-closeup.png', x: spawn.x, z: spawn.z + 0.4, yaw: -0.592 },
+      // Western cloister from the pilgrim path; explicit-only (`capture.mjs ruins`) so the default
+      // run keeps its 7 acceptance shots. Uses a free camera so it needs no gameplay viewpoint.
+      ruins: {
+        file: '08-ruins-cloister.png',
+        x: spawn.x,
+        z: spawn.z + 0.4,
+        yaw: Math.PI,
+        cam: { pos: [-15.5, 3.8, 1.0], look: [-24.0, 5.2, -19.0], fov: 42 },
+      },
     };
     for (const [name, v] of Object.entries(views)) {
       if (!want(name)) continue;
-      await ev(([x, z, yaw, n, hide]) => {
+      if (name === 'ruins' && only.size === 0) continue;
+      await ev(([x, z, yaw, n, hide, cam]) => {
         const d = window.__getthere;
         d.hideHud(hide);
         d.clearView();
         d.teleport(x, z, yaw);
         d.simulate(0.4);
-        if (hide) d.viewpoint(n);
-      }, [v.x, v.z, v.yaw, name, true]);
+        if (cam) d.setView(cam.pos, cam.look, cam.fov);
+        else if (hide) d.viewpoint(n);
+      }, [v.x, v.z, v.yaw, name, true, v.cam ?? null]);
       await shot(v.file, 3);
     }
 
