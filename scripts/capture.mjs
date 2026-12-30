@@ -66,6 +66,9 @@ try {
   }
   /** GSAP-animated buttons may never pass Playwright's "stable" check on very slow software WebGL. */
   async function click(sel) {
+    // Wait for the control to mount first: on software WebGL the first rendered frames after
+    // `isReady` can stall the main thread for tens of seconds while shaders compile.
+    await page.waitForSelector(sel, { state: 'attached', timeout: 180000 });
     try {
       await page.click(sel, { timeout: 8000 });
     } catch {

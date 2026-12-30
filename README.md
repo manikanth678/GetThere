@@ -23,6 +23,7 @@ On Linux, if `npm install` hits the npm optional-dependency bug (`Cannot find na
 npm run gpu:check -- --gpu        # confirm Chromium really renders on the hardware GPU
 npm run test:smoke -- --fps 15    # 88 end-to-end checks + rAF benchmark on High and Low
 npm run capture                   # writes screenshots/*.png from the production build
+npm run capture:title -- --strict # title wordmark fit check at 7 window widths (390 → 1920 px)
 ```
 
 All three scripts drive a headless Chromium through `window.__getthere` (a debug bridge exposing only the same runtime and store actions the UI uses) and share one launcher (`scripts/browser.mjs`). By default they **use the hardware GPU when Chromium can provide one** and only fall back to SwiftShader (software WebGL) when they cannot; the detected WebGL renderer is printed at startup. `--gpu` requires a real GPU (exits 1 instead of falling back) and `--swiftshader` forces software rendering. `CHROME_PATH` selects the browser executable; `GETTHERE_CHROME_ARGS` appends extra Chromium flags. See [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md) for the RTX 4050 verification steps.
@@ -105,6 +106,7 @@ scripts/
   browser.mjs             shared Chromium launcher: hardware GPU first, SwiftShader fallback
   gpu-check.mjs           fast check that Chromium really uses the hardware GPU
   capture.mjs             acceptance screenshots
+  capture-title-widths.mjs title wordmark fit check across window widths
   smoke-test.mjs          end-to-end gameplay/persistence/UI/FPS checks
 docs/
   GPU_VERIFICATION.md     step-by-step real-GPU smoke test / capture guide (RTX 4050)

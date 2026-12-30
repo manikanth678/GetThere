@@ -189,7 +189,13 @@ input, select { font: inherit; }
 .anim-spin-slow { animation: spinSlow 1.8s linear infinite; }
 
 .title-logo {
-  font-size: clamp(3.6rem, 9.2vw, 8.6rem);
+  /* fit-content keeps the background-clip:text box as wide as the wordmark, so the final "E" is
+     never cut off when the heading would otherwise overflow its parent's max-width. The vw-based
+     clamp scales the wordmark down so it also fits phone viewports. */
+  width: fit-content;
+  max-width: none;
+  white-space: nowrap;
+  font-size: clamp(2.25rem, 9.2vw, 8.6rem);
   line-height: 0.92;
   font-weight: 700;
   letter-spacing: 0.12em;
