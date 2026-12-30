@@ -9,7 +9,8 @@
 // SwiftShader (expect ~10–20 s per rendered frame there). `--gpu` requires a real GPU and
 // `--swiftshader` forces software rendering. See docs/GPU_VERIFICATION.md.
 // Environment overrides: CHROME_PATH, PORT (default 4178), CAPTURE_OUT (default ./screenshots),
-// GETTHERE_CHROME_ARGS (extra Chromium flags), GETTHERE_SOFTWARE_RENDERING=1.
+// CAPTURE_QUALITY (high | low, default high), GETTHERE_CHROME_ARGS (extra Chromium flags),
+// GETTHERE_SOFTWARE_RENDERING=1.
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -87,6 +88,12 @@ try {
 
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__getthere && window.__getthere.isReady(), null, { timeout: 240000 });
+  const quality = process.env.CAPTURE_QUALITY === 'low' ? 'low' : 'high';
+  if (quality === 'low') {
+    await ev(() => window.__getthere.setQuality('low'));
+    await waitFrames(2);
+    console.log('quality preset: low');
+  }
 
   // ---- title / opening / dialog (UI extras) ----
   if (want('title')) await shot('04-title.png', 3);

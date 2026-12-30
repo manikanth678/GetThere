@@ -120,7 +120,7 @@ screenshots/              acceptance and UI screenshots (spike-quaternius/ = arc
 
 - **Gameplay state** (Zustand, persisted subset) and **runtime state** (mutable singletons for player, camera, input, prompts, FPS) are separate so per-frame motion never causes React re-renders. HUD, minimap and prompts poll runtime at ~8–12 Hz.
 - **Simulation is deterministic under test**: `window.__getthere.simulate(seconds)` steps the 60 Hz character controller and Rapier world directly, so movement/jump/quest checks do not depend on render frame rate (important on software WebGL).
-- **Rendering**: `gl.toneMapping = THREE.NoToneMapping`; a single ACES Filmic tone-mapping pass in the `EffectComposer` (`src/world/Effects.tsx`) handles the whole frame. High quality = N8AO + bloom + grade + ACES + vignette + 2048 shadow maps + 24 000 grass instances + DPR up to 1.75. Low quality = no AO, no shadow maps, 8 000 grass instances, SMAA, DPR 0.75–1.
+- **Rendering**: `gl.toneMapping = THREE.NoToneMapping`; a single ACES Filmic tone-mapping pass in the `EffectComposer` (`src/world/Effects.tsx`) handles the whole frame. High quality = N8AO + bloom + grade + ACES + vignette + 2048 shadow maps + 24 000 grass instances + DPR up to 1.75. Low quality = grade + ACES + vignette only (no AO, bloom, SMAA or shadow maps), 3 200 grass instances, DPR capped at 0.66 (range 0.5–0.66).
 - **Debug/diagnostic URL parameters**: `?fx=bloom,tone` restricts the post chain (diagnostics only), `?nofx` disables it.
 - **Assets** are documented in [`ASSETS.md`](./ASSETS.md).
 
@@ -128,20 +128,23 @@ screenshots/              acceptance and UI screenshots (spike-quaternius/ = arc
 
 ## Performance (measured)
 
-The development and test machine for Phase 1 has **no GPU**: headless Chromium falls back to **SwiftShader** (CPU rasterisation, ANGLE/Vulkan SwiftShader). The frame rates below are real measurements but describe software rendering, *not* the game's performance on a real GPU. They are reported here for honesty and as a relative signal; the RTX 4050 target class could not be verified in this environment.
+The development and test machine has **no GPU**: headless Chromium falls back to **SwiftShader** (CPU rasterisation, ANGLE/Vulkan SwiftShader). Hardware figures below were run by the project owner with `npm run test:smoke -- --fps 20 --gpu` on a real laptop GPU (88/88 checks pass); SwiftShader figures are real measurements too, but describe software rendering, *not* GPU performance, and are used only as a relative signal.
 
-| Preset | Measured rAF FPS (SwiftShader, 1280×800) | Scene cost (geometries / textures / GPU programs) |
-| --- | --- | --- |
-| High | 0.42 fps (5 frames in 12.0 s; 1280×800, title view) | 172 geometries / 129 textures / 44 shader programs |
-| Low | 0.75 fps (9 frames in 12.0 s; 1280×800, title view) | 181 geometries / 122 textures / 67 shader programs |
+| Preset | Hardware rAF FPS (1280×800, title view, vsync-capped) | SwiftShader rAF FPS (1280×800, title view) | Scene cost (SwiftShader probe) |
+| --- | --- | --- | --- |
+| High | 60.02 fps (RTX 4050 Laptop) | 0.42 fps (5 frames in 12.0 s) | 172 geometries / 129 textures / 44 shader programs |
+| Low, before Low-preset pass | 60.00 fps (RTX 4050 Laptop) | 0.65 fps (13 frames in 20.0 s, warm) | 161 geometries / 129 textures / 51 shader programs |
+| Low, after Low-preset pass | awaiting Intel iGPU re-run (was 29.4 fps) | 1.10–1.20 fps (22–24 frames in 20.0 s, warm) | 181 geometries / 106 textures / 62 shader programs |
 
-Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometries, textures, shader programs). Draw-call and triangle counts are not reported by the probe. On CPU rendering the FPS depends heavily on machine load: across repeated SwiftShader runs the same build measured High 0.42–0.83 fps and Low 0.75–1.42 fps (the table above is one representative run).
+Low-preset pass: render scale 0.75–1 → 0.5–0.66 (0.66 at DPR 1: 1280×800 → 845×528, −56 % shaded pixels), Bloom and SMAA dropped from Low (grade → brightness/contrast → ACES → vignette kept), grass 8 000 → 3 200 instances. N8AO and shadow maps were already off on Low and remain off. The RTX 4050 reports 60 fps on both presets only because vsync caps rAF; the Low pass is aimed at the Intel iGPU, which recorded HIGH 18.00 fps / LOW 27.30 fps in `intel-smoke.txt` (29.4 fps was reported by the owner before the pass).
+
+Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometries, textures, shader programs). Draw-call and triangle counts are not reported by the probe. On CPU rendering the FPS depends heavily on machine load and warm-up (the first 20 s window can include shader compilation); the SwiftShader Low figures above are warm samples from a dedicated 20 s × 3 probe of the same title view before and after the Low pass (`screenshots/perf/low-preset/`).
 
 What this means:
 
 - On SwiftShader every frame of the title view takes roughly 0.7–2.5 seconds; the smoke test and captures therefore rely on `simulate()` and frame-count waits rather than wall-clock waits.
 - The scene is deliberately budgeted for integrated and mid-range GPUs: one instanced grass mesh, merged static geometry, one shadow-casting directional light on High, 14 texture sets, 9 optimised GLBs, no real-time reflections or screen-space reflections, no per-frame allocations in the heavy loops.
-- **To measure on real hardware** (the RTX 4050 pass is still pending as of this commit): run `npm run gpu:check -- --gpu` to confirm Chromium is on the GPU, then `npm run test:smoke -- --fps 20 --gpu` and `npm run capture -- --gpu`. The scripts now use the hardware GPU automatically and `--gpu` makes any silent SwiftShader fallback fail loudly. Exact steps, expected output and what to send back are in [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md).
+- **On real hardware**: the RTX 4050 Laptop run is done (88/88 checks, High 60.02 fps, Low 60.00 fps; see `gpu-smoke.txt`). The Intel iGPU run recorded High 18.00 fps and Low 27.30 fps before the Low-preset pass; re-run `npm run test:smoke -- --fps 20 --gpu` on that machine after pulling the Low pass to confirm the ≥ 35 fps target. `npm run gpu:check -- --gpu` proves Chromium is on the GPU and `--gpu` makes any silent SwiftShader fallback fail loudly; exact steps are in [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md).
 
 ---
 
@@ -157,7 +160,7 @@ The project has no paid dependencies, no metered APIs, no AI calls and no server
 
 ## Known limitations (Phase 1)
 
-- **No real-GPU performance numbers yet.** Only software-WebGL measurements exist (see above); visual tuning was judged from SwiftShader renders. The GPU-first launcher, strict `--gpu` check and `docs/GPU_VERIFICATION.md` are ready, but the RTX 4050 run (FPS, screenshots, fan noise, 1080p/1440p scaling) is still to be performed and sent back.
+- **Real-GPU coverage is partial.** The RTX 4050 Laptop run passed 88/88 checks at the 60 fps vsync cap (see above), but the Low preset was retuned for integrated GPUs after the Intel iGPU measured 29.4 fps, and the confirmation run on that iGPU is still pending. Visual tuning and the after-pass reference screenshots were judged from SwiftShader renders.
 - **Textures use WebP, not KTX2.** Practical, sharp and GPU-decodable on every browser, but compressed GPU textures (KTX2/Basis) would cut VRAM and upload time; the pipeline is prepared (`ktx2-encoder`) but not wired into the runtime loader.
 - **Character animation is procedural**, not skeletal: the Wanderer is assembled from primitives and animated in code (walk/run cycles, bob, arm swing, cloak wind, jump pose). It reads clearly in motion but is stylised and blocky up close; there are no authored animation clips, blend trees or facial animation. The great helm face is a static visor.
 - **Partial collision coverage.** Terrain, chapel shell and floors, doors/gate posts, shrine, braziers, checkpoint fire pit, statue pedestal and major ruins are solid. Graveyard headstones, some low rubble, the ruined cloister and the far watchtower are visual only — the character can pass through those pieces. The plateau edge is guarded by steep slopes and low invisible limits rather than a visible fence everywhere.

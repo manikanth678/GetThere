@@ -42,7 +42,8 @@ function makeBladeGeometry(): THREE.BufferGeometry {
 
 /** Instanced wind-swept grass covering the plateau top (vertex-shader wind, no per-frame CPU work). */
 export default function Grass({ lowQuality = false }: { lowQuality?: boolean }) {
-  const count = lowQuality ? 8000 : 24000;
+  // Low keeps the meadow readable near the path with ~1/7th of High's blades (was 8 000).
+  const count = lowQuality ? 3200 : 24000;
   const data = useMemo(() => {
     const base = makeBladeGeometry();
     const r = rng(lowQuality ? 404 : 202);

@@ -1,4 +1,4 @@
-import { EffectComposer, N8AO, Bloom, ToneMapping, Vignette, BrightnessContrast, SMAA, wrapEffect } from '@react-three/postprocessing';
+import { EffectComposer, N8AO, Bloom, ToneMapping, Vignette, BrightnessContrast, wrapEffect } from '@react-three/postprocessing';
 import { BlendFunction, Effect, ToneMappingMode } from 'postprocessing';
 import { Uniform } from 'three';
 import { useMemo } from 'react';
@@ -65,12 +65,17 @@ class GradeEffectImpl extends Effect {
 
 const Grade = wrapEffect(GradeEffectImpl);
 
-const ALL = ['ao', 'bloom', 'grade', 'bc', 'tone', 'vig', 'smaa'] as const;
+const ALL = ['ao', 'bloom', 'grade', 'bc', 'tone', 'vig'] as const;
 
 /**
  * Post-processing chain. Tone mapping is applied exactly once, here (ACES Filmic) — the renderer's
- * built-in tone mapping is disabled. High quality adds N8AO ambient occlusion; low quality drops it
- * and uses SMAA instead.
+ * built-in tone mapping is disabled.
+ *
+ * High: N8AO ambient occlusion · bloom · grade · brightness/contrast · ACES · vignette.
+ * Low:  grade · brightness/contrast · ACES · vignette only. Bloom's mip-chain blur and the SMAA
+ *       passes are dropped (the lower internal render scale keeps edges acceptably clean), which
+ *       removes the two most expensive effects on integrated GPUs while keeping the grade and
+ *       tone curve identical to High.
  *
  * `?fx=bloom,tone` in the URL restricts the chain for diagnostics; default is the full chain.
  */
@@ -97,12 +102,11 @@ export default function Effects({ lowQuality = false }: { lowQuality?: boolean }
           depthAwareUpsampling
         />
       ) : null}
-      {on('bloom') && <Bloom mipmapBlur intensity={0.62} luminanceThreshold={1.05} luminanceSmoothing={0.28} radius={0.74} />}
+      {on('bloom') && !lowQuality && <Bloom mipmapBlur intensity={0.62} luminanceThreshold={1.05} luminanceSmoothing={0.28} radius={0.74} />}
       {on('grade') && <Grade args={[{ saturation: lowQuality ? 0.72 : 0.66, cool: 1, gold: 1 }]} />}
       {on('bc') && <BrightnessContrast brightness={0.012} contrast={0.085} />}
       {on('tone') && <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />}
       {on('vig') && <Vignette eskil={false} offset={0.26} darkness={0.6} blendFunction={BlendFunction.NORMAL} />}
-      {on('smaa') && lowQuality && <SMAA />}
     </EffectComposer>
   );
 }

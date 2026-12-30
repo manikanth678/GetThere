@@ -61,7 +61,7 @@ export default function SettingsFields({ compact = false }: { compact?: boolean 
                 {q === 'high' ? 'High' : 'Low'}
               </span>
               <span className="font-body normal-case tracking-normal text-[0.82rem] text-[#9d9b93]">
-                {q === 'high' ? 'N8AO · shadows · full grass' : 'Faster · no AO/shadow maps'}
+                {q === 'high' ? 'N8AO · bloom · shadows · full grass' : 'Faster · 0.66× res · no bloom/AA/shadows'}
               </span>
             </button>
           ))}

@@ -30,7 +30,9 @@ export default function GameCanvas() {
   return (
     <Canvas
       shadows={!lowQuality}
-      dpr={lowQuality ? [0.75, 1] : [1, 1.75]}
+      // Low renders at 0.5–0.66× device pixels (0.66 at DPR 1) — 35% fewer shaded pixels than the
+      // old 0.75–1 range at 1280×800, and a 0.66× cap on HiDPI laptops instead of 1×.
+      dpr={lowQuality ? [0.5, 0.66] : [1, 1.75]}
       camera={{ fov: 52, near: 0.08, far: 1500, position: [-6, 5.3, 33.5] }}
       gl={{
         antialias: false,
