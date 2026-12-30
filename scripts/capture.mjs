@@ -70,16 +70,18 @@ try {
     // `isReady` can stall the main thread for tens of seconds while shaders compile.
     await page.waitForSelector(sel, { state: 'attached', timeout: 180000 });
     try {
-      await page.click(sel, { timeout: 8000 });
+      await page.click(sel, { timeout: 45000 });
     } catch {
-      await page.click(sel, { force: true, timeout: 10000 });
+      // The main thread can stay stalled long enough for hit-testing to time out; dispatch the
+      // click straight to the element (same React handler) instead of failing the capture.
+      await page.evaluate((s) => document.querySelector(s)?.click(), sel);
     }
   }
   async function shot(file, frames = 3) {
     await waitFrames(frames);
     await page.waitForTimeout(1100);
     const dest = path.join(OUT, file);
-    await page.screenshot({ path: dest });
+    await page.screenshot({ path: dest, timeout: 180000 });
     console.log(`captured ${path.relative(ROOT, dest)} (frame ${await ev(() => window.__getthere.getState().frame)})`);
   }
 
@@ -91,14 +93,14 @@ try {
 
   if (want('opening') || want('vista') || want('sanctuary') || want('closeup') || want('hud') || want('dialog')) {
     await click('[data-testid="btn-start"]');
-    await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="opening-cinematic"]', { timeout: 60000 });
     await page.waitForTimeout(900);
     if (want('opening')) {
-      await page.screenshot({ path: path.join(OUT, '05-opening-cinematic.png') });
+      await page.screenshot({ path: path.join(OUT, '05-opening-cinematic.png'), timeout: 180000 });
       console.log('captured 05-opening-cinematic.png');
     }
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__getthere.getState().screen === 'playing', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__getthere.getState().screen === 'playing', null, { timeout: 60000 });
     await waitFrames(1);
 
     // Fixed deterministic story state for the beauty shots: quest accepted and all braziers lit.
@@ -160,9 +162,9 @@ try {
         d.simulate(0.05);
       });
       await waitFrames(1);
-      await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 10000 });
+      await page.waitForSelector('[data-testid="shrine-dialog"]', { timeout: 60000 });
       await page.waitForTimeout(400);
-      await page.screenshot({ path: path.join(OUT, '07-shrine-dialog.png') });
+      await page.screenshot({ path: path.join(OUT, '07-shrine-dialog.png'), timeout: 180000 });
       console.log('captured 07-shrine-dialog.png');
     }
   }

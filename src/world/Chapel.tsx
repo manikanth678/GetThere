@@ -108,8 +108,8 @@ export default function Chapel({ lowQuality = false }: { lowQuality?: boolean })
     const glassMat = new THREE.MeshStandardMaterial({
       map: stained,
       emissiveMap: stained,
-      emissive: 0xffc46a,
-      emissiveIntensity: lowQuality ? 1.15 : 1.45,
+      emissive: 0xffb84e,
+      emissiveIntensity: lowQuality ? 1.25 : 1.6,
       roughness: 0.55,
       metalness: 0.0,
       color: 0x8a6a3a,
@@ -121,8 +121,8 @@ export default function Chapel({ lowQuality = false }: { lowQuality?: boolean })
     const roseMat = new THREE.MeshStandardMaterial({
       map: rose,
       emissiveMap: rose,
-      emissive: 0xffc978,
-      emissiveIntensity: lowQuality ? 1.1 : 1.5,
+      emissive: 0xffbe5a,
+      emissiveIntensity: lowQuality ? 1.2 : 1.7,
       roughness: 0.5,
       color: 0x9a7a4a,
       side: THREE.DoubleSide,

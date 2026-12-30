@@ -4,33 +4,60 @@ import { Uniform } from 'three';
 import { useMemo } from 'react';
 
 /**
- * Custom colour grade: gentle desaturation with a warm-highlight / cool-shadow split tone so the
- * palette settles into muted olive, umber and slate. Implemented as a plain shader effect (no 3D
- * LUT texture, which is unreliable on software WebGL implementations).
+ * Custom colour grade: cool, desaturated base with blue-teal shadows and silver highlights, so the
+ * world settles into slate, weathered stone and muted olive. Strong warm gold is reserved for
+ * bright, saturated orange/gold light — the Aurelian Crown, flames and chapel windows — which is
+ * detected by value + saturation + hue and exempted from desaturation and cooling, so it stays the
+ * only vivid warm note in the frame. Implemented as a plain shader effect (no 3D LUT texture, which
+ * is unreliable on software WebGL implementations).
  */
 const gradeFrag = /* glsl */ `
 uniform float uSaturation;
-uniform float uWarmth;
+uniform float uCool;
+uniform float uGold;
+float gtLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 c = inputColor.rgb;
-  c = max(c, vec3(0.0));
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, uSaturation);
-  float hi = smoothstep(0.28, 1.15, l);
-  float lo = 1.0 - smoothstep(0.0, 0.32, l);
-  c += uWarmth * vec3(0.038, 0.018, -0.02) * hi;
-  c += uWarmth * vec3(-0.012, 0.0, 0.028) * lo;
-  outputColor = vec4(max(c, vec3(0.0)), inputColor.a);
+  vec3 c = max(inputColor.rgb, vec3(0.0));
+  float l0 = gtLuma(c);
+  vec3 s0 = c + vec3(1e-4);
+  float v = max(s0.r, max(s0.g, s0.b));
+  float mn = min(s0.r, min(s0.g, s0.b));
+  float sat = (v - mn) / v;
+  // Gold/orange hue band: red >= green >= blue, hue ratio (g - b) / (r - b) from red-orange
+  // through amber to pale yellow (flames, the Crown, chapel glass).
+  float hue = clamp((s0.g - s0.b) / max(s0.r - s0.b, 1e-4), 0.0, 1.0);
+  float warmHue = smoothstep(0.06, 0.22, hue) * (1.0 - smoothstep(0.86, 0.98, hue)) * smoothstep(-0.03, 0.03, s0.r - s0.g);
+  // Only bright, highly saturated warm light counts as protected gold (stone/soil/rust never reach it).
+  float gold = smoothstep(0.34, 0.62, sat) * smoothstep(0.58, 0.98, v) * warmHue * uGold;
+
+  float s = mix(uSaturation, 1.06, gold);
+  vec3 g = mix(vec3(l0), c, s);
+
+  // Cool white balance outside protected gold.
+  g *= mix(vec3(0.905, 0.995, 1.13) * uCool, vec3(1.0), gold);
+
+  // Split-tone: blue-teal shadows, slightly silver highlights, skipped on gold.
+  float l = gtLuma(g);
+  float hi = smoothstep(0.22, 1.0, l);
+  float lo = 1.0 - smoothstep(0.0, 0.30, l);
+  float free = 1.0 - gold;
+  g += uCool * free * vec3(-0.014, 0.004, 0.032) * lo;
+  g += uCool * free * vec3(-0.020, -0.002, 0.028) * hi * 0.7;
+
+  // Let preserved gold glow a touch warmer so it separates from the cooled surroundings.
+  g = mix(g, g * vec3(1.05, 1.01, 0.94), gold);
+  outputColor = vec4(max(g, vec3(0.0)), inputColor.a);
 }
 `;
 
 class GradeEffectImpl extends Effect {
-  constructor({ saturation = 0.93, warmth = 1 }: { saturation?: number; warmth?: number } = {}) {
+  constructor({ saturation = 0.66, cool = 1, gold = 1 }: { saturation?: number; cool?: number; gold?: number } = {}) {
     super('GetThereGradeEffect', gradeFrag, {
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, Uniform<number>>([
         ['uSaturation', new Uniform(saturation)],
-        ['uWarmth', new Uniform(warmth)],
+        ['uCool', new Uniform(cool)],
+        ['uGold', new Uniform(gold)],
       ]),
     });
   }
@@ -71,7 +98,7 @@ export default function Effects({ lowQuality = false }: { lowQuality?: boolean }
         />
       ) : null}
       {on('bloom') && <Bloom mipmapBlur intensity={0.62} luminanceThreshold={1.05} luminanceSmoothing={0.28} radius={0.74} />}
-      {on('grade') && <Grade args={[{ saturation: lowQuality ? 0.96 : 0.93, warmth: 1 }]} />}
+      {on('grade') && <Grade args={[{ saturation: lowQuality ? 0.72 : 0.66, cool: 1, gold: 1 }]} />}
       {on('bc') && <BrightnessContrast brightness={0.012} contrast={0.085} />}
       {on('tone') && <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />}
       {on('vig') && <Vignette eskil={false} offset={0.26} darkness={0.6} blendFunction={BlendFunction.NORMAL} />}

@@ -185,7 +185,9 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
     () =>
       new THREE.MeshBasicMaterial({
         map: beamTex,
-        color: 0xffb45c,
+        // First Light answers in pale, cool radiance — strong gold stays reserved for the Crown,
+        // flames and windows.
+        color: 0xdfe7f4,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -227,11 +229,11 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
   const goldMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: 0xffd27a,
-        emissive: 0xffa63a,
-        emissiveIntensity: 2.4,
+        color: 0xc9b48a,
+        emissive: 0x8a6a3a,
+        emissiveIntensity: 0.8,
         metalness: 0.7,
-        roughness: 0.3,
+        roughness: 0.45,
       }),
     [],
   );
@@ -251,7 +253,7 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
     if (runeMat.current) runeMat.current.opacity = (0.72 + Math.sin(t * 2.2) * 0.2) * Math.min(1.15, energy) * (ready ? 1 : 0.8);
     if (beamRef.current) {
       const target = ready || status === 'completed' ? 1 : 0;
-      beamMat.opacity = THREE.MathUtils.lerp(beamMat.opacity, target * (0.68 + Math.sin(t * 1.6) * 0.08), 1 - Math.exp(-dt * 1.8));
+      beamMat.opacity = THREE.MathUtils.lerp(beamMat.opacity, target * (0.56 + Math.sin(t * 1.6) * 0.08), 1 - Math.exp(-dt * 1.8));
       beamRef.current.scale.x = beamRef.current.scale.z = (ready ? 1 : 0.72) + Math.sin(t * 1.3) * 0.04;
     }
     if (lightRef.current) lightRef.current.intensity = (lowQuality ? 9 : 14) * energy + Math.sin(t * 2) * 1.6;
@@ -265,11 +267,11 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
       {/* glowing rune face (front & back) */}
       <mesh position={[0, 2.05, 0.38]}>
         <planeGeometry args={[0.9, 2.25]} />
-        <meshBasicMaterial ref={runeMat} map={sigilTex} color="#ffd88a" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={runeMat} map={sigilTex} color="#e4ebf6" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh position={[0, 2.05, -0.38]} rotation={[0, Math.PI, 0]}>
         <planeGeometry args={[0.9, 2.25]} />
-        <meshBasicMaterial map={sigilTex} color="#ffd88a" transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={sigilTex} color="#e4ebf6" transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       {/* floating ember shards */}
       <group ref={shards} position={[0, 4.25, 0]}>
@@ -289,7 +291,7 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
           </mesh>
         ))}
       </group>
-      <pointLight ref={lightRef} position={[0, 2.6, 1.6]} color="#ffc169" intensity={18} distance={16} decay={2} />
+      <pointLight ref={lightRef} position={[0, 2.6, 1.6]} color="#dbe5f4" intensity={18} distance={16} decay={2} />
     </group>
   );
 }
