@@ -24,7 +24,8 @@ for (const t of TEXTURES) {
   for (const map of ['diff', 'nor', 'arm']) {
     const src = join(CACHE, 'textures', `${t.out}_${map}.jpg`);
     const dst = join(OUT, 'textures', `${t.out}_${map}.webp`);
-    const img = sharp(src).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true });
+    const size = t.size ?? 2048;
+    const img = sharp(src).resize(size, size, { fit: 'inside', withoutEnlargement: true });
     await img.webp({ quality: map === 'nor' ? 92 : 86 }).toFile(dst);
   }
   console.log('texture set', t.out);

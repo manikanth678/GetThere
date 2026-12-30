@@ -14,9 +14,12 @@ const UA = { 'User-Agent': 'GetTherePhase1/0.1 (asset fetcher)' };
 
 export const HDRI = { id: 'belfast_sunset_puresky', res: '2k', out: 'belfast_sunset_puresky_2k.hdr' };
 
-// name -> { res, maps: { diff, nor_gl, arm } }
+// name -> { res, maps: { diff, nor_gl, arm } }. `size` is the runtime WebP cap in px (default 2048).
+// Physical patch sizes (Poly Haven metadata) live beside the runtime names in src/world/tex.ts.
 export const TEXTURES = [
-  { id: 'medieval_blocks_02', res: '2k', out: 'chapel_wall' },
+  { id: 'castle_wall_varriation', res: '2k', out: 'castle_wall' }, // 2.0 m cool grey/brown castle rubble wall
+  { id: 'stone_wall_05', res: '2k', out: 'castle_ashlar', size: 1024 }, // 2.055 m dressed ashlar blocks
+  { id: 'mossy_stone_wall', res: '2k', out: 'castle_ruin', size: 1024 }, // 2.0 m mossy fortress stone
   { id: 'cliff_side', res: '2k', out: 'cliff' },
   { id: 'mossy_rock', res: '2k', out: 'rock' },
   { id: 'grass_path_2', res: '2k', out: 'ground' },

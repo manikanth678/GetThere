@@ -7,6 +7,7 @@ import { CHAPEL, GRAVEYARD, pathX } from '../config/layout';
 import { plateauR, terrainHeight } from './terrainMath';
 import { useModel, useModelRaw, useTexSet, type TexSet } from './tex';
 import { archBandGeometry, boxGeo, cylGeo, mergeGeos, scaleUV, transformed, wallGeometry } from './geo';
+import { pbrStone, stoneRepeat } from './stone';
 
 function pbr(set: TexSet, opts: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({
@@ -34,9 +35,21 @@ function rng(seed: number) {
 // Ruins
 // ---------------------------------------------------------------------------------------------
 export function Ruins() {
-  const wall = useTexSet('chapel_wall', 8);
+  const wall = useTexSet('castle_ruin', 8, stoneRepeat('castle_ruin'));
   const cobble = useTexSet('cobble', 4);
-  const mat = useMemo(() => pbr(wall, { color: 0xa9a59b, envMapIntensity: 0.45, side: THREE.DoubleSide }), [wall]);
+  const mat = useMemo(
+    () =>
+      pbrStone(wall, {
+        color: 0xd0d2cd,
+        envMapIntensity: 0.45,
+        side: THREE.DoubleSide,
+        moss: 0.55,
+        dirt: 0.8,
+        variation: 0.9,
+        mossRange: [0.62, 0.85],
+      }),
+    [wall],
+  );
   const floorMat = useMemo(() => pbr(cobble, { color: 0x9d988e, envMapIntensity: 0.4 }), [cobble]);
 
   const geo = useMemo(() => {
@@ -321,10 +334,21 @@ export function FallenBoughs() {
 // Ashen Graveyard
 // ---------------------------------------------------------------------------------------------
 export function Graveyard({ lowQuality = false }: { lowQuality?: boolean }) {
-  const wall = useTexSet('chapel_wall', 6);
+  const wall = useTexSet('castle_ruin', 6, stoneRepeat('castle_ruin'));
   const roof = useTexSet('roof', 4);
   const gateSrc = useModelRaw('large_iron_gate');
-  const stoneMat = useMemo(() => pbr(wall, { color: 0x8e8a80, envMapIntensity: 0.4, side: THREE.DoubleSide }), [wall]);
+  const stoneMat = useMemo(
+    () =>
+      pbrStone(wall, {
+        color: 0xb8bab4,
+        envMapIntensity: 0.4,
+        side: THREE.DoubleSide,
+        moss: 0.45,
+        dirt: 0.65,
+        variation: 0.85,
+      }),
+    [wall],
+  );
   const roofMat = useMemo(() => pbr(roof, { color: 0x565d70, envMapIntensity: 0.35 }), [roof]);
 
   const gate = useMemo(() => {

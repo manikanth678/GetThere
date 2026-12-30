@@ -140,7 +140,7 @@ Scene cost is read from `renderer.info` via the runtime `RenderProbe` (geometrie
 What this means:
 
 - On SwiftShader every frame of the title view takes roughly 0.7–2.5 seconds; the smoke test and captures therefore rely on `simulate()` and frame-count waits rather than wall-clock waits.
-- The scene is deliberately budgeted for integrated and mid-range GPUs: one instanced grass mesh, merged static geometry, one shadow-casting directional light on High, 12 texture sets, 9 optimised GLBs, no real-time reflections or screen-space reflections, no per-frame allocations in the heavy loops.
+- The scene is deliberately budgeted for integrated and mid-range GPUs: one instanced grass mesh, merged static geometry, one shadow-casting directional light on High, 14 texture sets, 9 optimised GLBs, no real-time reflections or screen-space reflections, no per-frame allocations in the heavy loops.
 - **To measure on real hardware** (the RTX 4050 pass is still pending as of this commit): run `npm run gpu:check -- --gpu` to confirm Chromium is on the GPU, then `npm run test:smoke -- --fps 20 --gpu` and `npm run capture -- --gpu`. The scripts now use the hardware GPU automatically and `--gpu` makes any silent SwiftShader fallback fail loudly. Exact steps, expected output and what to send back are in [`docs/GPU_VERIFICATION.md`](./docs/GPU_VERIFICATION.md).
 
 ---

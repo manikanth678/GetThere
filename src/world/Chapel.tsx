@@ -14,6 +14,7 @@ import {
 } from './geo';
 import { Banner } from './Cloth';
 import { makeIvyTexture, makeRoseWindow, makeStainedGlass } from './procedural';
+import { pbrStone, stoneRepeat } from './stone';
 
 function pbr(set: TexSet, opts: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({
@@ -49,7 +50,8 @@ function openDoorLeaves(model: THREE.Group): THREE.Group {
 }
 
 export default function Chapel({ lowQuality = false }: { lowQuality?: boolean }) {
-  const wall = useTexSet('chapel_wall', 8);
+  const wall = useTexSet('castle_wall', 8, stoneRepeat('castle_wall'));
+  const ashlar = useTexSet('castle_ashlar', 8, stoneRepeat('castle_ashlar'));
   const cobble = useTexSet('cobble', 8);
   const wood = useTexSet('wood', 4);
   const metal = useTexSet('metal', 4);
@@ -75,9 +77,30 @@ export default function Chapel({ lowQuality = false }: { lowQuality?: boolean })
   const ivy = useMemo(() => makeIvyTexture(3), []);
 
   const mats = useMemo(() => {
-    const wallMat = pbr(wall, { color: 0xcfc9bc, envMapIntensity: 0.55 });
-    const trimMat = pbr(wall, { color: 0x9f9a90, envMapIntensity: 0.5 });
-    const archMat = pbr(wall, { color: 0xbdb7ab, side: THREE.DoubleSide, envMapIntensity: 0.5 });
+    // Three castle-stone sets: weathered brick for the main walls, dressed ashlar for trims/arches.
+    const wallMat = pbrStone(wall, {
+      color: 0xdad8d0,
+      envMapIntensity: 0.55,
+      moss: 0.9,
+      dirt: 0.9,
+      variation: 0.85,
+      mossRange: [0.6, 0.84],
+    });
+    const trimMat = pbrStone(ashlar, {
+      color: 0xd2cfc7,
+      envMapIntensity: 0.5,
+      moss: 0.35,
+      dirt: 0.55,
+      variation: 0.7,
+    });
+    const archMat = pbrStone(ashlar, {
+      color: 0xd8d5cc,
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.5,
+      moss: 0.38,
+      dirt: 0.55,
+      variation: 0.7,
+    });
     const floorMat = pbr(cobble, { color: 0xb8b0a2, envMapIntensity: 0.5 });
     const woodMat = pbr(wood, { color: 0x8c7a66, envMapIntensity: 0.3 });
     const ironMat = pbr(metal, { color: 0x4b4b4f, metalness: 1, roughness: 0.9, envMapIntensity: 0.9 });
@@ -114,7 +137,7 @@ export default function Chapel({ lowQuality = false }: { lowQuality?: boolean })
       envMapIntensity: 0.25,
     });
     return { wallMat, trimMat, archMat, floorMat, woodMat, ironMat, clothMat, glassMat, glassAltMat, roseMat, ivyMat };
-  }, [wall, cobble, wood, metal, cloth, stained, stainedAlt, rose, ivy, lowQuality]);
+  }, [wall, ashlar, cobble, wood, metal, cloth, stained, stainedAlt, rose, ivy, lowQuality]);
 
   const geo = useMemo(() => {
     const fz = -8.75; // facade back face; extrudes to -7.25

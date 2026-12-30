@@ -23,15 +23,21 @@ function configure(t: THREE.Texture, srgb: boolean, aniso: number) {
   }
 }
 
-/** Loads one Poly Haven PBR set (albedo / normal GL / AO-Rough-Metal) as WebP. */
-export function useTexSet(key: string, aniso = 8): TexSet {
+/**
+ * Loads one Poly Haven PBR set (albedo / normal GL / AO-Rough-Metal) as WebP.
+ * `uvScale` sets the texture repeat (used by stone sets to match their real-world patch size).
+ */
+export function useTexSet(key: string, aniso = 8, uvScale = 1): TexSet {
   const [diff, nor, arm] = useTexture([`${TEX_BASE}${key}_diff.webp`, `${TEX_BASE}${key}_nor.webp`, `${TEX_BASE}${key}_arm.webp`]);
   return useMemo(() => {
     configure(diff, true, aniso);
     configure(nor, false, aniso);
     configure(arm, false, aniso);
+    if (uvScale !== 1) {
+      for (const t of [diff, nor, arm]) t.repeat.set(uvScale, uvScale);
+    }
     return { diff, nor, arm };
-  }, [diff, nor, arm, aniso]);
+  }, [diff, nor, arm, aniso, uvScale]);
 }
 
 export const MODEL_IDS = [

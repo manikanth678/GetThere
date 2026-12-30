@@ -2,7 +2,7 @@
 
 Every third-party asset in GetThere Phase 1 comes from **Poly Haven** and is released under **CC0 1.0 (public domain)** — no attribution is legally required, but every source is recorded here. Fonts are under the **SIL Open Font License 1.1**. Everything else in the game is original work authored for this project (procedural geometry, shaders and canvas textures), with no third-party licences attached.
 
-- **Runtime asset weight:** ~43 MB total in `public/assets/` (HDRI 4.4 MB, 12 texture sets 27 MB, 9 models 12 MB). Largest single file: `public/assets/hdri/belfast_sunset_puresky_2k.hdr` at **4.4 MB** (limit: 25 MiB).
+- **Runtime asset weight:** ~45 MB total in `public/assets/` (HDRI 4.4 MB, 14 texture sets 29 MB, 9 models 12 MB). Largest single file: `public/assets/hdri/belfast_sunset_puresky_2k.hdr` at **4.4 MB** (limit: 25 MiB).
 - **Reproducible pipeline:** `npm run assets:fetch` downloads the raw Poly Haven files into `.asset-cache/` (git-ignored); `npm run assets:optimize` writes the compact runtime files in `public/assets/`. The raw cache is not needed to run or build the game.
 - **Nothing has to be supplied manually.** All assets listed below were downloaded, optimised and visually verified in-game. To refresh them, run the two commands above with network access.
 
@@ -20,11 +20,13 @@ Used for IBL (`scene.environment` through `PMREMGenerator`) and re-lit by the cu
 
 ## 2. PBR Texture Sets (Poly Haven, CC0)
 
-Each set ships as three WebP maps in `public/assets/textures/`: `<name>_diff.webp` (albedo, sRGB), `<name>_nor.webp` (OpenGL normal), `<name>_arm.webp` (R=AO, G=roughness, B=metalness). Source resolution is 2K (1K for cloth, wood, bark, citystone and roof); runtime maps are capped at 2048 px, quality 86 (92 for normals).
+Each set ships as three WebP maps in `public/assets/textures/`: `<name>_diff.webp` (albedo, sRGB), `<name>_nor.webp` (OpenGL normal), `<name>_arm.webp` (R=AO, G=roughness, B=metalness). Source resolution is 2K (1K for cloth, wood, bark, citystone and roof); runtime maps are capped at 2048 px (1024 px for the two secondary wall sets and the 1K sources), quality 86 (92 for normals). Wall set patch sizes are recorded in `src/world/stone.ts` (`STONE_PATCH_METRES`) and applied so texture density stays at real-world scale.
 
-| Runtime name | Poly Haven ID | Original name | Author(s) | Used for |
-| --- | --- | --- | --- | --- |
-| `chapel_wall` | `medieval_blocks_02` | Medieval Blocks 02 | Rob Tuytel | Chapel walls, towers, shrine stele, braziers, ruins, graveyard stone |
+| Runtime name | Poly Haven ID | Original name | Author(s) | Physical patch | Used for |
+| --- | --- | --- | --- | --- | --- |
+| `castle_wall` | `castle_wall_varriation` | Castle Wall Variation | Rob Tuytel | 2.0 m | Chapel exterior/interior walls, towers and gables |
+| `castle_ashlar` | `stone_wall_05` | Stone Wall 05 | Charlotte Baglioni | 2.055 m | Chapel trims, arches, columns and altar; shrine stele, brazier pedestals, sentinel plinth |
+| `castle_ruin` | `mossy_stone_wall` | Mossy Stone Wall | Amal Kumar | 2.0 m | Ruined cloister, watchtower stump, graveyard walls, mausoleums and headstones |
 | `cliff` | `cliff_side` | Cliff Side | James Ray Cock, Jenelle van Heerden, Dario Barresi | Plateau cliff faces and rock outcrops |
 | `rock` | `mossy_rock` | Mossy Rock | Rob Tuytel | Mossy boulders and scattered stones |
 | `ground` | `grass_path_2` | Grass Path 2 | Rob Tuytel | Plateau soil under the grass |
@@ -34,7 +36,7 @@ Each set ships as three WebP maps in `public/assets/textures/`: `<name>_diff.web
 | `metal` | `rusty_metal_02` | Rusty Metal 02 | Rob Tuytel | Knight armour, weapons, iron bowls, gate, chandelier |
 | `wood` | `weathered_planks` | Weathered Planks | Dario Barresi, Dimitrios Savva | Doors, pews, beams, debris |
 | `bark` | `bark_brown_02` | Bark Brown 02 | Rob Tuytel | Procedural dead trees |
-| `citystone` | `castle_wall_slates` | Castle Wall Slates | Rob Tuytel | Fallen city Aetherion, watchtower, cloister |
+| `citystone` | `castle_wall_slates` | Castle Wall Slates | Rob Tuytel | Fallen city Aetherion below the cliff |
 | `roof` | `red_slate_roof_tiles_01` | Red Slate Roof Tiles 01 | Rob Tuytel | Ruined roofs, cloister, watchtower cap |
 
 ## 3. 3D Models (Poly Haven, CC0)
@@ -71,6 +73,7 @@ These files were written from scratch for this project; no external models, imag
 - **Stained glass, rose window, banners, ivy, shrine sigils, flame sprites, halo/beam textures** (`src/world/procedural.ts`, `src/world/Interactives.tsx`): generated to canvas at load.
 - **Sky dome shader and height fog** (`src/world/Sky.tsx`, `src/world/fog.ts`): custom GLSL dusk sky, cloud deck, solar bloom and altitude-dependent fog patched into three.js fog chunks.
 - **Terrain, grass, dead trees, ruins, far ridges, valley mist, particles** (`src/world/terrainGeometry.ts`, `Vegetation.tsx`, `worldPropsParts.tsx`, `Atmosphere.tsx`): procedural geometry with seeded randomness; grass is a single instanced mesh deformed in the vertex shader.
+- **Masonry weathering shader** (`src/world/stone.ts`): a procedural 256 px tileable value-noise atlas (broad patches, medium grit, vertical damp streaks) and a world-space shader patch on three.js `MeshStandardMaterial` that adds macro luminance/hue drift (anti-tiling), ground grime and run-off streaks, and moss-island tinting over the Poly Haven wall maps. Original code; no external textures added.
 - **Audio** (`src/systems/audio.ts`): all ambience, music drone and sound effects are synthesised live with the Web Audio API. No audio files exist, and the audio graph is only created after the first user gesture.
 
 ## 6. M1-P spike assets — evaluated and rejected (not in the build or repo)

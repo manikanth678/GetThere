@@ -7,6 +7,7 @@ import { getBrazierLit, useGameStore } from '../store/gameStore';
 import { useModel, useTexSet } from './tex';
 import { boxGeo, cylGeo, mergeGeos, scaleUV, transformed } from './geo';
 import { makeFlameTexture, makeSigilTexture } from './procedural';
+import { pbrStone, stoneRepeat } from './stone';
 
 function useFireTexture() {
   return useMemo(() => makeFlameTexture(), []);
@@ -43,7 +44,7 @@ function makeBeamTexture(): THREE.CanvasTexture {
 /** A single brazier: stone pedestal, iron bowl, flame sprites, embers and a warm point light. */
 export function Brazier({ def, lowQuality }: { def: BrazierDef; lowQuality: boolean }) {
   const lit = useGameStore((s) => getBrazierLit(s, def.id));
-  const stone = useTexSet('chapel_wall', 4);
+  const stone = useTexSet('castle_ashlar', 4, stoneRepeat('castle_ashlar'));
   const metal = useTexSet('metal', 4);
   const flameTex = useFireTexture();
   const flameRefs = useRef<(THREE.Sprite | null)[]>([]);
@@ -62,14 +63,7 @@ export function Brazier({ def, lowQuality }: { def: BrazierDef; lowQuality: bool
   }, []);
 
   const mats = useMemo(() => {
-    const stoneMat = new THREE.MeshStandardMaterial({
-      map: stone.diff,
-      normalMap: stone.nor,
-      roughnessMap: stone.arm,
-      roughness: 1,
-      metalness: 0,
-      color: 0xa8a398,
-    });
+    const stoneMat = pbrStone(stone, { color: 0xb9b6ad, envMapIntensity: 0.4, moss: 0.25, dirt: 0.4, variation: 0.6 });
     const ironMat = new THREE.MeshStandardMaterial({
       map: metal.diff,
       normalMap: metal.nor,
@@ -181,7 +175,7 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
     const o = s.quests[FIRST_EMBER_QUEST.id]?.objectives;
     return !!o && o['brazier-court'] && o['brazier-west'] && o['brazier-east'] && s.quests[FIRST_EMBER_QUEST.id].status === 'active';
   });
-  const wall = useTexSet('chapel_wall', 4);
+  const wall = useTexSet('castle_ashlar', 4, stoneRepeat('castle_ashlar'));
   const sigilTex = useMemo(() => makeSigilTexture(13), []);
   const group = useRef<THREE.Group>(null);
   const shards = useRef<THREE.Group>(null);
@@ -227,17 +221,7 @@ export function Shrine({ lowQuality }: { lowQuality: boolean }) {
   }, []);
 
   const stoneMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: wall.diff,
-        normalMap: wall.nor,
-        roughnessMap: wall.arm,
-        aoMap: wall.arm,
-        roughness: 1,
-        metalness: 0,
-        color: 0x7d786d,
-        envMapIntensity: 0.5,
-      }),
+    () => pbrStone(wall, { color: 0x9c9990, envMapIntensity: 0.5, moss: 0.35, dirt: 0.5, variation: 0.7 }),
     [wall],
   );
   const goldMat = useMemo(
@@ -352,9 +336,9 @@ export function RestSite() {
 /** Weathered gothic statue on a plinth (Poly Haven CC0 model). */
 export function WeepingSentinel() {
   const statue = useModel('gothic_statue');
-  const wall = useTexSet('chapel_wall', 4);
+  const wall = useTexSet('castle_ashlar', 4, stoneRepeat('castle_ashlar'));
   const stoneMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: wall.diff, normalMap: wall.nor, roughnessMap: wall.arm, roughness: 1, metalness: 0, color: 0x9a958a }),
+    () => pbrStone(wall, { color: 0xaeaca4, envMapIntensity: 0.4, moss: 0.5, dirt: 0.65, variation: 0.8 }),
     [wall],
   );
   return (
